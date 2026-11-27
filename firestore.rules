@@ -1,9 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Dostęp tylko po anonimowym zalogowaniu i tylko do list o długim, losowym ID (ID jest w linku)
-    match /lists/{listId}/{document=**} {
-      allow read, write: if request.auth != null && listId.size() >= 16;
+    // Każdy dom ma długi, losowy identyfikator (jest tylko w linku zaproszenia).
+    // Nie da się wylistować domów — trzeba znać identyfikator.
+    match /lists/{listId} {
+      allow get, create, update: if request.auth != null && listId.size() >= 16;
+      allow list, delete: if false;
+      match /{sub}/{docId} {
+        allow read, write: if request.auth != null && listId.size() >= 16
+                           && sub in ['items', 'messages', 'presence'];
+      }
     }
   }
 }
