@@ -33,6 +33,7 @@ ls.set('zakupy-list', LIST);
 if (listIdFromUrl() !== LIST) history.replaceState(null, '', location.pathname + '#l=' + LIST);
 const shareUrl = () => location.origin + location.pathname + '#l=' + LIST;
 
+const diag = { auth: 'czekam', authErr: '', snap: 'brak', snapErr: '', lastServer: 0, started: Date.now() };
 let me = { uid: null, name: ls.get('zakupy-name') || '', color: ls.get('zakupy-color') || COLORS[0] };
 let fs = null, items = [], presence = [], ready = false, lastBlocked = '', editing = null, undoFn = null, tt = null;
 const seenAtLoad = +(ls.get('zakupy-seen-' + LIST) || 0) || Date.now();
@@ -215,19 +216,21 @@ mic.addEventListener('contextmenu', e => e.preventDefault());
 
 // --- Firebase
 render();
-const timer = setTimeout(() => { if (!ready) $('sub').innerHTML = '<span class="live off"></span>Brak połączenia — pokazuję zapisane lokalnie'; }, 10000);
+const timer = setTimeout(() => { if (!ready) $('sub').innerHTML = '<span class="live off"></span>Brak połączenia — dotknij, aby sprawdzić'; }, 10000);
 try {
   const app = initializeApp(firebaseConfig);
   fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
   const auth = getAuth(app);
   onAuthStateChanged(auth, u => {
     if (!u) return;
+    diag.auth = 'OK (' + u.uid.slice(0, 6) + '…)';
     if (me.uid) return; me.uid = u.uid;
     onSnapshot(collection(fs, 'lists', LIST, 'items'), { includeMetadataChanges: true }, s => {
+      diag.snap = s.metadata.fromCache ? 'z pamięci telefonu' : 'z serwera'; if (!s.metadata.fromCache) diag.lastServer = Date.now();
       items = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.name);
       if (!s.metadata.fromCache) { ready = true; clearTimeout(timer); }
       render();
-    }, () => { clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Brak dostępu do listy'; });
+    }, e => { diag.snapErr = (e && (e.code || e.message)) || '?'; clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Błąd połączenia — dotknij, aby zobaczyć'; });
     onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
       presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
       presenceLoaded = true; render();
@@ -236,5 +239,24 @@ try {
       msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); msgsLoaded = true; renderChat();
     }, () => {});
   });
-  signInAnonymously(auth).catch(() => { $('sub').innerHTML = '<span class="live off"></span>Nie mogę się połączyć'; });
-} catch (e) { $('sub').innerHTML = '<span class="live off"></span>Brak konfiguracji Firebase'; }
+  signInAnonymously(auth).catch(e => { diag.auth = 'błąd'; diag.authErr = (e && (e.code || e.message)) || '?'; $('sub').innerHTML = '<span class="live off"></span>Nie mogę się połączyć'; });
+} catch (e) { diag.authErr = String(e && e.message || e); $('sub').innerHTML = '<span class="live off"></span>Błąd startu — dotknij, aby zobaczyć'; }
+
+// --- diagnostyka: dotknij paska statusu
+function showDiag() {
+  const t = ms => ms ? new Date(ms).toLocaleTimeString('pl-PL') : '—';
+  $('diagtxt').textContent = [
+    'Wersja apki: ' + (window.APP_VERSION || '?'),
+    'Internet (wg telefonu): ' + (navigator.onLine ? 'jest' : 'BRAK'),
+    'Logowanie Firebase: ' + diag.auth + (diag.authErr ? ' — ' + diag.authErr : ''),
+    'Dane listy: ' + diag.snap + (diag.snapErr ? ' — BŁĄD: ' + diag.snapErr : ''),
+    'Ostatnia odpowiedź serwera: ' + t(diag.lastServer),
+    'Start apki: ' + t(diag.started),
+    'Lista: ' + LIST.slice(0, 4) + '…',
+    'Tryb: ' + (navigator.standalone ? 'ekran początkowy' : 'przeglądarka'),
+  ].join('\n');
+  $('diag').classList.add('show');
+}
+$('sub').addEventListener('click', showDiag);
+$('dclose').addEventListener('click', () => $('diag').classList.remove('show'));
+$('dreload').addEventListener('click', () => location.reload());

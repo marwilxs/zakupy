@@ -116,6 +116,8 @@ form{display:flex;gap:8px}
 .round.rec{background:#c92a2a;transform:scale(1.15)}
 #recinfo{text-align:center;font-size:14px;color:#c92a2a;font-weight:600;min-height:0}
 #recinfo:empty{display:none}
+.diagtxt{margin:0;font:13px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:12px;max-height:50vh;overflow:auto}
+.sub{cursor:pointer}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -158,6 +160,13 @@ form{display:flex;gap:8px}
     <div class="prow"><button class="del" id="edel" type="button">Usuń z listy</button><button id="ecan" type="button">Anuluj</button><button class="pri" id="esave" type="button">Zapisz</button></div>
   </div>
 </div>
+<div class="sheet" id="diag">
+  <div class="pane" role="dialog" aria-labelledby="dh">
+    <h3 id="dh">Stan połączenia</h3>
+    <pre id="diagtxt" class="diagtxt"></pre>
+    <div class="prow"><button id="dreload" type="button">Przeładuj apkę</button><button class="pri" id="dclose" type="button">Zamknij</button></div>
+  </div>
+</div>
 <div class="sheet" id="setup">
   <div class="pane" role="dialog" aria-labelledby="sh">
     <h3 id="sh">Wspólna lista</h3>
@@ -172,6 +181,12 @@ form{display:flex;gap:8px}
     <div class="prow"><button class="pri" id="ssave" type="button">Gotowe</button></div>
   </div>
 </div>
-<script type="module" src="app.js"></script>
+<script type="module">
+// zawsze najnowsza wersja: version.json omija cache, app.js ładowany z numerem wersji
+let v = '0';
+try { v = (await (await fetch('version.json', { cache: 'no-store' })).json()).v; } catch (e) {}
+window.APP_VERSION = v;
+await import('./app.js?v=' + encodeURIComponent(v));
+</script>
 </body>
 </html>
