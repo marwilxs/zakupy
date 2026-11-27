@@ -16,7 +16,9 @@ const CATS = [
   ['Dla zwierząt', 'karm zwirek'],
   ['Inne', '']
 ];
-const COLORS = ['#1971c2', '#c2255c', '#2f9e44', '#7048e8', '#e67700', '#0c8599'];
+const COLORS = ['#1971c2', '#e64980', '#2f9e44', '#7048e8', '#e67700', '#0c8599'];
+const OLD = { '#c2255c': '#e64980' };
+const col = c => { c = OLD[String(c).toLowerCase()] || c; return /^#[0-9a-f]{6}$/i.test(c) ? c : null; };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -34,7 +36,9 @@ if (listIdFromUrl() !== LIST) history.replaceState(null, '', location.pathname +
 const shareUrl = () => location.origin + location.pathname + '#l=' + LIST;
 
 const diag = { auth: 'czekam', authErr: '', snap: 'brak', snapErr: '', lastServer: 0, started: Date.now() };
-let me = { uid: null, name: ls.get('zakupy-name') || '', color: ls.get('zakupy-color') || COLORS[0] };
+let me = { uid: null, name: ls.get('zakupy-name') || '', color: col(ls.get('zakupy-color')) || COLORS[0] };
+function applyColor(c) { document.documentElement.style.setProperty('--hd', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
+applyColor(me.color);
 let fs = null, items = [], presence = [], ready = false, lastBlocked = '', editing = null, undoFn = null, tt = null;
 const seenAtLoad = +(ls.get('zakupy-seen-' + LIST) || 0) || Date.now();
 const markSeen = () => ls.set('zakupy-seen-' + LIST, String(Date.now()));
@@ -43,7 +47,7 @@ $('ec').innerHTML = CATS.map(c => `<option>${esc(c[0])}</option>`).join('');
 
 const CHECK = '<svg viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const first = n => String(n || '').split(' ')[0];
-function whoChip(it) { const mine = it.by === me.uid; return `<span class="who" style="background:${esc(/^#[0-9a-f]{6}$/i.test(it.byColor) ? it.byColor : '#888')}">${esc(mine ? 'Ty' : (first(it.byName) || 'Druga osoba'))}</span>`; }
+function whoChip(it) { const mine = it.by === me.uid; return `<span class="who" style="background:${esc(col(it.byColor) || '#888')}">${esc(mine ? 'Ty' : (first(it.byName) || 'Druga osoba'))}</span>`; }
 function row(it) {
   const isNew = !it.done && it.by !== me.uid && (it.at || 0) > seenAtLoad;
   const meta = it.done ? `kupił(a): ${esc(it.doneBy === me.uid ? 'Ty' : (first(it.doneByName) || 'druga osoba'))}` : esc(it.qty || '');
@@ -143,7 +147,7 @@ function openSetup() {
   $('colors').innerHTML = COLORS.map(c => `<button type="button" class="dot${c === me.color ? ' sel' : ''}" data-c="${c}" style="background:${c}" aria-label="Kolor"></button>`).join('');
   $('setup').classList.add('show');
 }
-$('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
+$('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; applyColor(me.color); $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(shareUrl()); toast('Link skopiowany'); } catch (e) { $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } });
 $('menu').addEventListener('click', openSetup);
 $('ssave').addEventListener('click', () => {
@@ -166,7 +170,7 @@ function renderChat() {
   box.innerHTML = msgs.length ? msgs.map(m => {
     const mine = m.by === me.uid;
     const body = m.audio && /^data:audio\/[a-z0-9.+-]+(;codecs=[a-z0-9.,]+)?;base64,/i.test(m.audio) ? `<audio controls preload="metadata" src="${esc(m.audio)}"></audio>` : `<p>${esc(m.text || '')}</p>`;
-    return `<div class="msg${mine ? ' me' : ''}"><div class="mt"><b style="color:${esc(/^#[0-9a-f]{6}$/i.test(m.byColor) ? m.byColor : 'inherit')}">${esc(mine ? 'Ty' : (first(m.byName) || 'Druga osoba'))}</b><span>${fmtTime(m.at || 0)}${m.dur ? ' · ' + m.dur + ' s' : ''}</span></div>${body}</div>`;
+    return `<div class="msg${mine ? ' me' : ''}"><div class="mt"><b style="color:${esc(col(m.byColor) || 'inherit')}">${esc(mine ? 'Ty' : (first(m.byName) || 'Druga osoba'))}</b><span>${fmtTime(m.at || 0)}${m.dur ? ' · ' + m.dur + ' s' : ''}</span></div>${body}</div>`;
   }).join('') : '<div class="cempty">Napisz albo przytrzymaj mikrofon i nagraj wiadomość.</div>';
   if (atBottom || box.dataset.first !== '1') { box.scrollTop = box.scrollHeight; box.dataset.first = '1'; }
   ls.set('zakupy-read-' + LIST, String(Date.now()));
