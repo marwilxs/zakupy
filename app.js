@@ -41,7 +41,7 @@ const ACTIVE_MS = 3 * 3600e3;
 // --- lista: identyfikator w adresie (#l=...) — kto ma link, ma dostęp
 // --- dom: każdy dom ma własny, losowy identyfikator w linku (#l=...) — inne domy go nie znają
 function listIdFromUrl() { const m = location.hash.match(/l=([A-Za-z0-9]{16,40})/); return m ? m[1] : null; }
-const newId = () => { const a = new Uint8Array(15); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
+const newId = () => { const a = new Uint8Array(20); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
 const urlList = listIdFromUrl(), storedList = ls.get('zakupy-list');
 // tryb startu: 'create' (pierwsze uruchomienie bez zaproszenia), 'join' (otwarty link do innego domu), null (zwykłe otwarcie)
 let mode = null, LIST = urlList || storedList;
