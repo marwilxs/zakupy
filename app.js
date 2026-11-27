@@ -151,14 +151,7 @@ $('ssave').addEventListener('click', () => {
 });
 if (!me.name) openSetup();
 
-// --- powiadomienia w apce (dźwięk + pasek)
-let actx = null, presenceLoaded = false, msgsLoaded = false, msgs = [];
-document.addEventListener('pointerdown', () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }, { passive: true });
-function beep() {
-  if (!actx) return;
-  try { const t = actx.currentTime; [880, 1175].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + i * 0.15); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.15 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.15 + 0.14); o.connect(g).connect(actx.destination); o.start(t + i * 0.15); o.stop(t + i * 0.15 + 0.15); }); } catch (e) {}
-}
-function notify(text) { toast(text); beep(); }
+let presenceLoaded = false, msgsLoaded = false, msgs = [];
 
 // --- czat
 const chatOpen = () => $('chat').classList.contains('show');
@@ -230,22 +223,16 @@ try {
   onAuthStateChanged(auth, u => {
     if (!u) return;
     if (me.uid) return; me.uid = u.uid;
-    onSnapshot(collection(fs, 'lists', LIST, 'items'), s => {
+    onSnapshot(collection(fs, 'lists', LIST, 'items'), { includeMetadataChanges: true }, s => {
       items = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.name);
       if (!s.metadata.fromCache) { ready = true; clearTimeout(timer); }
       render();
     }, () => { clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Brak dostępu do listy'; });
     onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
-      const was = presence.filter(p => p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS).map(p => p.id);
       presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (presenceLoaded) for (const p of presence) if (p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS && !was.includes(p.id)) notify(`${first(p.name) || 'Druga osoba'} jest teraz w sklepie`);
       presenceLoaded = true; render();
     }, () => {});
     onSnapshot(query(collection(fs, 'lists', LIST, 'messages'), orderBy('at', 'desc'), limit(100)), s => {
-      if (msgsLoaded) for (const ch of s.docChanges()) {
-        const m = ch.doc.data();
-        if (ch.type === 'added' && m.by !== me.uid && !s.metadata.hasPendingWrites && !chatOpen()) notify(`${first(m.byName) || 'Druga osoba'}: ${m.audio ? 'wiadomość głosowa' : String(m.text || '').slice(0, 60)}`);
-      }
       msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); msgsLoaded = true; renderChat();
     }, () => {});
   });
