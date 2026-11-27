@@ -1,9 +1,9 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, disableNetwork, enableNetwork } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, disableNetwork, enableNetwork, FieldPath } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
-const CATS = [
+const DEFAULT_CATS = [
   ['Warzywa i owoce', 'marchew ziemniak cebul czosn pomidor ogor salat papryk jabl banan cytryn pietrusz seler por kapust brokul kalafior grusz winogr trusk pomarancz mandaryn awokado pieczark burak dyni koper szczypior rzodkiew natk owoc warzyw groszek fasolk cukini baklazan limonk imbir kiwi szpinak rukol'],
   ['Pieczywo', 'chleb bulk bagiet rogal pieczyw tortill grahamk chalk drozdzowk'],
   ['Nabiał i jajka', 'mleko jogurt ser maslo smietan twarog kefir jaj maslank mozzarell parmezan feta skyr margaryn'],
@@ -22,18 +22,34 @@ const col = c => { c = OLD[String(c).toLowerCase()] || c; return /^#[0-9a-f]{6}$
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const guessCat = name => { const w = norm(name).split(' '); for (const [c, keys] of CATS) { if (!keys) continue; for (const k of keys.split(' ')) if (w.some(x => x.startsWith(k))) return c; } return 'Inne'; };
+const KW = Object.fromEntries(DEFAULT_CATS);
+let home = { name: '', cats: DEFAULT_CATS.map(c => c[0]), learned: {} }, homeLoaded = false;
+const cats = () => { const c = (Array.isArray(home.cats) && home.cats.length ? home.cats : DEFAULT_CATS.map(x => x[0])).filter(x => typeof x === 'string' && x.trim()); return c.includes('Inne') ? c : [...c, 'Inne']; };
+const catOf = it => cats().includes(it.cat) ? it.cat : 'Inne';
+function guessCat(name) {
+  const k = norm(name), cs = cats(), L = home.learned || {};
+  if (L[k] && cs.includes(L[k])) return L[k];
+  for (const lk in L) if (similar(lk, k) && cs.includes(L[lk])) return L[lk];
+  const w = k.split(' ');
+  for (const c of cs) { const keys = KW[c]; if (!keys) continue; for (const kw of keys.split(' ')) if (w.some(x => x.startsWith(kw))) return c; }
+  return 'Inne';
+}
 const similar = (a, b) => { if (a === b) return true; if (a.length < 5 || b.length < 5) return false; const n = Math.min(a.length, b.length) - 2; return n >= 4 && a.slice(0, n) === b.slice(0, n); };
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const ACTIVE_MS = 3 * 3600e3;
 
 // --- lista: identyfikator w adresie (#l=...) — kto ma link, ma dostęp
+// --- dom: każdy dom ma własny, losowy identyfikator w linku (#l=...) — inne domy go nie znają
 function listIdFromUrl() { const m = location.hash.match(/l=([A-Za-z0-9]{16,40})/); return m ? m[1] : null; }
-let LIST = listIdFromUrl() || ls.get('zakupy-list');
-if (!LIST) { const a = new Uint8Array(15); crypto.getRandomValues(a); LIST = Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); }
-ls.set('zakupy-list', LIST);
-if (listIdFromUrl() !== LIST) history.replaceState(null, '', location.pathname + '#l=' + LIST);
-const shareUrl = () => location.origin + location.pathname + '#l=' + LIST;
+const newId = () => { const a = new Uint8Array(15); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
+const urlList = listIdFromUrl(), storedList = ls.get('zakupy-list');
+// tryb startu: 'create' (pierwsze uruchomienie bez zaproszenia), 'join' (otwarty link do innego domu), null (zwykłe otwarcie)
+let mode = null, LIST = urlList || storedList;
+if (!LIST) { mode = 'create'; LIST = newId(); }
+else if (urlList && (urlList !== storedList || !ls.get('zakupy-name'))) mode = 'join';
+if (!mode) { ls.set('zakupy-list', LIST); if (urlList !== LIST) history.replaceState(null, '', location.pathname + '#l=' + LIST); }
+const appUrl = () => location.origin + location.pathname;
+const shareUrl = () => appUrl() + '#l=' + LIST;
 
 const diag = { auth: 'czekam', authErr: '', snap: 'brak', snapErr: '', lastServer: 0, started: Date.now() };
 let me = { uid: null, name: ls.get('zakupy-name') || '', color: col(ls.get('zakupy-color')) || COLORS[0] };
@@ -47,7 +63,6 @@ async function kick() { if (!fs || Date.now() - lastKick < 3000) return; lastKic
 document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); else kick(); });
 window.addEventListener('online', kick);
 window.addEventListener('pageshow', e => { if (e.persisted) kick(); });
-$('ec').innerHTML = CATS.map(c => `<option>${esc(c[0])}</option>`).join('');
 
 const CHECK = '<svg viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const first = n => String(n || '').split(' ')[0];
@@ -63,8 +78,8 @@ function render() {
   const other = presence.find(p => p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS);
   if (other) h += `<div class="banner"><b>${esc(first(other.name) || 'Druga osoba')}</b> jest teraz w sklepie — to, co odhaczy, zniknie Ci z listy.</div>`;
   if (!active.length && ready) h += `<div class="empty"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="M14 30h92l-10 50a8 8 0 0 1-8 6H32a8 8 0 0 1-8-6z" fill="var(--or2)" stroke="var(--or)" stroke-width="3" stroke-linejoin="round"/><path d="M40 30l14-20M80 30L66 10" stroke="var(--or)" stroke-width="3" stroke-linecap="round"/><path d="M44 50v20M60 50v20M76 50v20" stroke="var(--or)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg><b>Niczego nie brakuje</b>Wpisz na dole, czego zabrakło w domu.</div>`;
-  for (const [c] of CATS) {
-    const g = active.filter(i => (i.cat || 'Inne') === c).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  for (const c of cats()) {
+    const g = active.filter(i => catOf(i) === c).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     if (!g.length) continue;
     h += `<section class="aisle"><h2><span>${esc(c)}</span><span>${g.length}</span></h2><div class="box">${g.map(row).join('')}</div></section>`;
   }
@@ -74,7 +89,7 @@ function render() {
   }
   $('main').innerHTML = h;
   const n = active.length;
-  $('sub').innerHTML = `<span class="live${ready ? '' : ' off'}"></span>${ready ? (n ? `${n} do kupienia` : 'Lista pusta') : 'Łączenie…'}`;
+  $('sub').innerHTML = `<span class="live${ready ? '' : ' off'}"></span>${home.name ? esc(home.name) + ' · ' : ''}${ready ? (n ? `${n} do kupienia` : 'Lista pusta') : 'Łączenie…'}`;
   const mine = presence.find(p => p.id === me.uid); const on = !!(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
   $('shop').classList.toggle('on', on); $('shop').setAttribute('aria-pressed', on); $('shop').textContent = on ? 'W sklepie ✓' : 'Jestem w sklepie';
   renderChips(); checkHint();
@@ -135,7 +150,7 @@ $('form').addEventListener('submit', e => {
   const old = items.find(i => i.archived && i.key === k);
   const base = { name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
   $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint(); sfx('add');
-  if (old) save(updateDoc(itemRef(old.id), { ...base, cat: old.cat || guessCat(name) }));
+  if (old) save(updateDoc(itemRef(old.id), { ...base, cat: cats().includes(old.cat) ? old.cat : guessCat(name) }));
   else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
 });
 $('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); });
@@ -154,14 +169,19 @@ $('main').addEventListener('click', e => {
     } else { sfx('undo'); save(updateDoc(itemRef(it.id), { done: false, doneBy: null, doneByName: null, doneAt: null, count: Math.max(0, (it.count || 1) - 1) })); }
     return;
   }
-  if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').value = it.cat || 'Inne'; $('sheet').classList.add('show'); }
+  if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').innerHTML = cats().map(c => `<option>${esc(c)}</option>`).join(''); $('ec').value = catOf(it); $('sheet').classList.add('show'); }
 });
 $('tbtn').addEventListener('click', () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('show'); });
 const closeSheet = () => { $('sheet').classList.remove('show'); editing = null; };
 $('ecan').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-$('esave').addEventListener('click', () => { const id = editing, n = $('en').value.trim(); if (!id || !n) return; closeSheet(); save(updateDoc(itemRef(id), { name: n, key: norm(n), qty: $('eq').value.trim(), cat: $('ec').value })); });
+$('esave').addEventListener('click', () => {
+  const id = editing, n = $('en').value.trim(), it = items.find(i => i.id === id); if (!id || !n || !it) return; closeSheet();
+  const cat = $('ec').value, key = norm(n);
+  save(updateDoc(itemRef(id), { name: n, key, qty: $('eq').value.trim(), cat }));
+  if (cat !== catOf(it)) save(updateDoc(homeRef(), new FieldPath('learned', key), cat)); // zapamiętaj dział dla tego produktu
+});
 $('edel').addEventListener('click', () => { const id = editing, it = items.find(i => i.id === id); closeSheet(); if (!it) return; save(updateDoc(itemRef(id), { archived: true })); toast(`Usunięto: ${it.name}`, () => save(updateDoc(itemRef(id), { archived: false }))); });
 $('shop').addEventListener('click', () => {
   if (!fs || !me.uid) return; const mine = presence.find(p => p.id === me.uid);
@@ -169,21 +189,85 @@ $('shop').addEventListener('click', () => {
   save(setDoc(doc(fs, 'lists', LIST, 'presence', me.uid), { active: on, at: Date.now(), name: me.name }));
 });
 
-// --- ustawienia: imię, kolor, link
+// --- ustawienia
+const homeRef = () => doc(fs, 'lists', LIST);
+const dots = (sel) => COLORS.map(c => `<button type="button" class="dot${c === sel ? ' sel' : ''}" data-c="${c}" style="background:${c}" aria-label="Kolor"></button>`).join('');
+function drawQR(el, text) { el.innerHTML = ''; try { const q = qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {} }
+let editCats = [], confirmNew = false;
+function renderCats() {
+  $('catlist').innerHTML = editCats.map((c, i) => `<div class="cat" data-i="${i}"><input value="${esc(c.name)}" aria-label="Nazwa działu" ${c.name === 'Inne' && c.orig === 'Inne' ? 'readonly' : ''}><button type="button" data-a="up" aria-label="W górę" ${i ? '' : 'disabled'}>↑</button><button type="button" data-a="down" aria-label="W dół" ${i < editCats.length - 1 ? '' : 'disabled'}>↓</button><button type="button" data-a="del" aria-label="Usuń dział" ${c.orig === 'Inne' ? 'disabled' : ''}>✕</button></div>`).join('');
+}
+$('catlist').addEventListener('input', e => { const r = e.target.closest('.cat'); if (r) editCats[+r.dataset.i].name = e.target.value; });
+$('catlist').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const i = +b.closest('.cat').dataset.i;
+  if (b.dataset.a === 'up' && i) [editCats[i - 1], editCats[i]] = [editCats[i], editCats[i - 1]];
+  if (b.dataset.a === 'down' && i < editCats.length - 1) [editCats[i + 1], editCats[i]] = [editCats[i], editCats[i + 1]];
+  if (b.dataset.a === 'del') editCats.splice(i, 1);
+  renderCats();
+});
+$('addcat').addEventListener('click', () => { const n = $('newcat').value.trim(); if (!n) return; if (editCats.some(c => c.name.trim().toLowerCase() === n.toLowerCase())) return toast('Taki dział już jest'); const at = editCats.findIndex(c => c.orig === 'Inne'); editCats.splice(at < 0 ? editCats.length : at, 0, { name: n, orig: null }); $('newcat').value = ''; renderCats(); });
 function openSetup() {
-  $('myname').value = me.name; $('link').value = shareUrl(); $('snd').checked = soundOn;
-  $('colors').innerHTML = COLORS.map(c => `<button type="button" class="dot${c === me.color ? ' sel' : ''}" data-c="${c}" style="background:${c}" aria-label="Kolor"></button>`).join('');
+  $('myname').value = me.name; $('homename').value = home.name || ''; $('link').value = shareUrl(); $('snd').checked = soundOn;
+  $('colors').innerHTML = dots(me.color); drawQR($('qr'), shareUrl());
+  editCats = cats().map(c => ({ name: c, orig: c })); renderCats();
+  confirmNew = false; $('newhome').textContent = 'Załóż nowy dom';
   $('setup').classList.add('show');
 }
 $('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; applyColor(me.color); $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
-$('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(shareUrl()); toast('Link skopiowany'); } catch (e) { $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } });
+async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { $('link').value = t; $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } }
+$('copy').addEventListener('click', () => copyText(shareUrl(), 'Zaproszenie skopiowane — wyślij je domownikowi'));
+$('recommend').addEventListener('click', () => copyText(appUrl(), 'Link do apki skopiowany'));
+$('newhome').addEventListener('click', () => {
+  if (!confirmNew) { confirmNew = true; $('newhome').textContent = 'Na pewno? Dotknij ponownie'; return; }
+  ls.set('zakupy-list', ''); location.replace(appUrl()); setTimeout(() => location.reload(), 50);
+});
 $('menu').addEventListener('click', openSetup);
 $('snd').addEventListener('change', () => { soundOn = $('snd').checked; ls.set('zakupy-sound', soundOn ? '1' : '0'); sfx('click'); });
 $('ssave').addEventListener('click', () => {
   const n = $('myname').value.trim(); if (!n) { $('myname').focus(); return; }
-  me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color); $('setup').classList.remove('show'); render();
+  me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color);
+  if (fs) {
+    const hn = $('homename').value.trim(); const upd = {};
+    if (hn && hn !== home.name) upd.name = hn;
+    const seen = new Set(), list = [];
+    for (const c of editCats) { const nm = c.name.trim() || c.orig; if (nm && !seen.has(nm.toLowerCase())) { seen.add(nm.toLowerCase()); list.push(nm); } }
+    if (!list.includes('Inne')) list.push('Inne');
+    if (JSON.stringify(list) !== JSON.stringify(cats())) {
+      upd.cats = list;
+      // przemianowane działy: przenieś do nich produkty
+      for (const c of editCats) { const nm = c.name.trim(); if (c.orig && nm && nm !== c.orig) items.filter(i => i.cat === c.orig).forEach(i => save(updateDoc(itemRef(i.id), { cat: nm }))); }
+    }
+    if (Object.keys(upd).length) save(setDoc(homeRef(), upd, { merge: true }));
+  }
+  $('setup').classList.remove('show'); render();
 });
-if (!me.name) openSetup();
+
+// --- powitanie: załóż dom albo dołącz z zaproszenia
+let wColor = me.color;
+function openWelcome() {
+  if (!$('welcome').classList.contains('show')) { $('wname').value = me.name; $('wcolors').innerHTML = dots(wColor); }
+  $('wstay').style.display = mode === 'join' && storedList ? '' : 'none';
+  const join = mode === 'join';
+  $('whomebox').style.display = join ? 'none' : '';
+  $('wh').textContent = join ? 'Zaproszenie' : 'Nasze Zakupy';
+  $('wtxt').textContent = join ? (home.name ? `Dołączasz do domu „${home.name}”. Zobaczysz jego wspólną listę zakupów i czat.` : 'Dołączasz do wspólnej listy zakupów domu, który Cię zaprosił.')
+    : 'Wspólna lista zakupów dla domowników. Załóż swój dom, a potem zaproś do niego partnera lub rodzinę. Masz zaproszenie od domownika? Otwórz jego link.';
+  $('wgo').textContent = join ? 'Dołącz' : 'Załóż dom';
+  $('welcome').classList.add('show');
+}
+$('wstay').addEventListener('click', () => { location.replace(appUrl() + '#l=' + storedList); setTimeout(() => location.reload(), 50); });
+$('wcolors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; wColor = b.dataset.c; applyColor(wColor); $('wcolors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
+$('wgo').addEventListener('click', () => {
+  const n = $('wname').value.trim(); if (!n) return $('wname').focus();
+  const hn = $('whome').value.trim(); if (mode === 'create' && !hn) return $('whome').focus();
+  me.name = n; me.color = wColor; ls.set('zakupy-name', n); ls.set('zakupy-color', wColor); ls.set('zakupy-list', LIST);
+  history.replaceState(null, '', appUrl() + '#l=' + LIST);
+  if (mode === 'create') { pendingHome = hn; if (fs && me.uid) ensureHome(); }
+  mode = null; $('welcome').classList.remove('show'); render();
+});
+let pendingHome = '';
+function ensureHome() { if (!pendingHome) return; save(setDoc(homeRef(), { name: pendingHome, cats: DEFAULT_CATS.map(c => c[0]), learned: {}, created: Date.now() }, { merge: true })); pendingHome = ''; }
+if (mode) openWelcome(); else if (!me.name) openSetup();
 
 let presenceLoaded = false, msgsLoaded = false, msgs = [];
 
@@ -264,6 +348,13 @@ try {
       if (!s.metadata.fromCache) { ready = true; clearTimeout(timer); }
       render();
     }, e => { diag.snapErr = (e && (e.code || e.message)) || '?'; clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Błąd połączenia — dotknij, aby zobaczyć'; });
+    onSnapshot(homeRef(), s => {
+      if (s.exists()) home = { name: '', learned: {}, ...s.data() };
+      else if (!s.metadata.fromCache && !mode) { pendingHome = pendingHome || 'Nasz dom'; } // dom sprzed tej wersji — utwórz ustawienia
+      homeLoaded = true; ensureHome();
+      if (mode === 'join' && $('welcome').classList.contains('show')) openWelcome();
+      render();
+    }, () => {});
     onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
       presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
       presenceLoaded = true; render();
@@ -285,7 +376,7 @@ function showDiag() {
     'Dane listy: ' + diag.snap + (diag.snapErr ? ' — BŁĄD: ' + diag.snapErr : ''),
     'Ostatnia odpowiedź serwera: ' + t(diag.lastServer),
     'Start apki: ' + t(diag.started),
-    'Lista: ' + LIST.slice(0, 4) + '…',
+    'Dom: ' + (home.name || '?') + ' (' + LIST.slice(0, 4) + '…)',
     'Tryb: ' + (navigator.standalone ? 'ekran początkowy' : 'przeglądarka'),
   ].join('\n');
   $('diag').classList.add('show');

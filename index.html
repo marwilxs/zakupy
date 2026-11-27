@@ -125,6 +125,17 @@ form{display:flex;gap:8px}
 .tgl i::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
 .tgl input:checked+i{background:var(--or)}.tgl input:checked+i::after{transform:translateX(20px)}
 .tgl input:focus-visible+i{outline:3px solid var(--or);outline-offset:2px}
+.scrollp{max-height:92vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.grp{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.grp h4{margin:0;font:600 13px/1 Figtree,sans-serif;color:var(--or)}
+.qr{justify-self:center;background:#fff;padding:10px;border-radius:12px;width:200px;height:200px}.qr img,.qr svg{width:100%;height:100%;display:block}.qr:empty{display:none}
+.catlist{display:grid;gap:6px}
+.cat{display:flex;gap:6px;align-items:center}
+.cat input{flex:1;min-height:44px!important;padding:8px 12px!important}
+.cat button{flex:none;width:40px;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-size:18px;line-height:1;padding:0}
+.cat button:disabled{opacity:.3}
+.catadd{display:flex;gap:8px}.catadd input{flex:1}.catadd button{border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;padding:0 16px;min-height:48px}
+.sticky{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));background:var(--card);padding:10px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -175,20 +186,44 @@ form{display:flex;gap:8px}
   </div>
 </div>
 <div class="sheet" id="setup">
-  <div class="pane" role="dialog" aria-labelledby="sh">
+  <div class="pane scrollp" role="dialog" aria-labelledby="sh">
     <h3 id="sh">Ustawienia</h3>
-    <label>Twoje imię (widzi je druga osoba)<input id="myname" maxlength="20" placeholder="np. Marcin"></label>
-    <div class="fld"><span class="lbl">Kolor apki i Twoich wpisów</span><div class="colors" id="colors"></div></div>
-    <label class="tgl"><span>Dźwięki przy klikaniu</span><input type="checkbox" id="snd" role="switch"><i></i></label>
-    <div id="sharebox" class="sharebox">
-      <p>Link do tej listy — wyślij go drugiej osobie. Kto ma link, ten widzi i edytuje listę.</p>
-      <input id="link" readonly>
-      <div class="prow"><button id="copy" type="button">Kopiuj link</button></div>
-      <p class="tip">Na iPhonie: otwórz link w Safari → Udostępnij → „Do ekranu początkowego”.</p>
-    </div>
-    <div class="prow"><button class="pri" id="ssave" type="button">Gotowe</button></div>
+    <section class="grp"><h4>Ty</h4>
+      <label>Twoje imię (widzą je domownicy)<input id="myname" maxlength="20" placeholder="np. Marcin"></label>
+      <div class="fld"><span class="lbl">Kolor apki i Twoich wpisów</span><div class="colors" id="colors"></div></div>
+      <label class="tgl"><span>Dźwięki przy klikaniu</span><input type="checkbox" id="snd" role="switch"><i></i></label>
+    </section>
+    <section class="grp"><h4>Dom</h4>
+      <label>Nazwa domu<input id="homename" maxlength="30" placeholder="np. Wilkowie"></label>
+      <p class="tip">Zaproś domownika: niech zeskanuje kod albo otworzy link. Kto ma ten link, widzi i edytuje listę Waszego domu — inne domy jej nie widzą.</p>
+      <div class="qr" id="qr" aria-label="Kod QR zaproszenia"></div>
+      <input id="link" readonly aria-label="Link zaproszenia">
+      <div class="prow"><button id="copy" type="button">Kopiuj zaproszenie</button></div>
+    </section>
+    <section class="grp"><h4>Działy</h4>
+      <p class="tip">Kolejność jak w Twoim sklepie. Gdy przeniesiesz produkt do innego działu, apka to zapamięta.</p>
+      <div id="catlist" class="catlist"></div>
+      <div class="catadd"><input id="newcat" maxlength="30" placeholder="Nowy dział, np. Apteka"><button id="addcat" type="button">Dodaj</button></div>
+    </section>
+    <section class="grp"><h4>Więcej</h4>
+      <div class="prow"><button id="recommend" type="button">Poleć apkę znajomym</button></div>
+      <p class="tip">Znajomi dostaną link do pustej apki i założą własny dom.</p>
+      <div class="prow"><button class="del" id="newhome" type="button">Załóż nowy dom</button></div>
+    </section>
+    <div class="prow sticky"><button class="pri" id="ssave" type="button">Gotowe</button></div>
   </div>
 </div>
+<div class="sheet" id="welcome">
+  <div class="pane scrollp" role="dialog" aria-labelledby="wh">
+    <h3 id="wh">Nasze Zakupy</h3>
+    <p class="tip" id="wtxt"></p>
+    <label>Twoje imię<input id="wname" maxlength="20" placeholder="np. Marcin"></label>
+    <label id="whomebox">Nazwa domu<input id="whome" maxlength="30" placeholder="np. Wilkowie"></label>
+    <div class="fld"><span class="lbl">Twój kolor</span><div class="colors" id="wcolors"></div></div>
+    <div class="prow"><button id="wstay" type="button" style="display:none">Zostań w moim domu</button><button class="pri" id="wgo" type="button">Załóż dom</button></div>
+  </div>
+</div>
+<script src="qrcode.js"></script>
 <script type="module">
 // zawsze najnowsza wersja: version.json omija cache, app.js ładowany z numerem wersji
 let v = '0';
