@@ -1,0 +1,172 @@
+import { firebaseConfig } from './config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+
+const CATS = [
+  ['Warzywa i owoce', 'marchew ziemniak cebul czosn pomidor ogor salat papryk jabl banan cytryn pietrusz seler por kapust brokul kalafior grusz winogr trusk pomarancz mandaryn awokado pieczark burak dyni koper szczypior rzodkiew natk owoc warzyw groszek fasolk cukini baklazan limonk imbir kiwi szpinak rukol'],
+  ['Pieczywo', 'chleb bulk bagiet rogal pieczyw tortill grahamk chalk drozdzowk'],
+  ['Nabiał i jajka', 'mleko jogurt ser maslo smietan twarog kefir jaj maslank mozzarell parmezan feta skyr margaryn'],
+  ['Mięso i ryby', 'mies kurczak filet schab szynk kielbas parowk wolowin wieprz indyk ryb losos tunczyk boczek mielon salami pasztet krewet dorsz poledwic udk'],
+  ['Spiżarnia', 'makaron ryz kasz mak cukier sol olej oliw ocet przypraw pieprz kaw herbat platki musli dzem miod ketchup majonez musztard konserw puszk fasol sos bulion kakao orzech drozdz soczewic ciecierzyc kukurydz'],
+  ['Mrożonki', 'mrozon frytk lody'],
+  ['Słodycze i przekąski', 'czekolad ciast chips baton cukierk paluszk herbatnik wafl zelk krakers'],
+  ['Napoje', 'wod sok piw win col napoj lemoniad tonik'],
+  ['Chemia i dom', 'papier recznik plyn proszek kapsulk work gabk mydl szampon past szczoteczk dezodorant chusteczk foli zmywark wc domestos pieluch odplamiacz zarowk bateri'],
+  ['Dla zwierząt', 'karm zwirek'],
+  ['Inne', '']
+];
+const COLORS = ['#1971c2', '#c2255c', '#2f9e44', '#7048e8', '#e67700', '#0c8599'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const guessCat = name => { const w = norm(name).split(' '); for (const [c, keys] of CATS) { if (!keys) continue; for (const k of keys.split(' ')) if (w.some(x => x.startsWith(k))) return c; } return 'Inne'; };
+const similar = (a, b) => { if (a === b) return true; if (a.length < 5 || b.length < 5) return false; const n = Math.min(a.length, b.length) - 2; return n >= 4 && a.slice(0, n) === b.slice(0, n); };
+const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const ACTIVE_MS = 3 * 3600e3;
+
+// --- lista: identyfikator w adresie (#l=...) — kto ma link, ma dostęp
+function listIdFromUrl() { const m = location.hash.match(/l=([A-Za-z0-9]{16,40})/); return m ? m[1] : null; }
+let LIST = listIdFromUrl() || ls.get('zakupy-list');
+if (!LIST) { const a = new Uint8Array(15); crypto.getRandomValues(a); LIST = Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); }
+ls.set('zakupy-list', LIST);
+if (listIdFromUrl() !== LIST) history.replaceState(null, '', location.pathname + '#l=' + LIST);
+const shareUrl = () => location.origin + location.pathname + '#l=' + LIST;
+
+let me = { uid: null, name: ls.get('zakupy-name') || '', color: ls.get('zakupy-color') || COLORS[0] };
+let fs = null, items = [], presence = [], ready = false, lastBlocked = '', editing = null, undoFn = null, tt = null;
+const seenAtLoad = +(ls.get('zakupy-seen-' + LIST) || 0) || Date.now();
+const markSeen = () => ls.set('zakupy-seen-' + LIST, String(Date.now()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); });
+$('ec').innerHTML = CATS.map(c => `<option>${esc(c[0])}</option>`).join('');
+
+const CHECK = '<svg viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const first = n => String(n || '').split(' ')[0];
+function whoChip(it) { const mine = it.by === me.uid; return `<span class="who" style="background:${esc(/^#[0-9a-f]{6}$/i.test(it.byColor) ? it.byColor : '#888')}">${esc(mine ? 'Ty' : (first(it.byName) || 'Druga osoba'))}</span>`; }
+function row(it) {
+  const isNew = !it.done && it.by !== me.uid && (it.at || 0) > seenAtLoad;
+  const meta = it.done ? `kupił(a): ${esc(it.doneBy === me.uid ? 'Ty' : (first(it.doneByName) || 'druga osoba'))}` : esc(it.qty || '');
+  return `<div class="it${it.done ? ' done' : ''}" data-id="${esc(it.id)}"><button class="ck" type="button" aria-label="${it.done ? 'Odznacz' : 'Kupione'}: ${esc(it.name)}"><i>${CHECK}</i></button><button class="nm" type="button"><b>${esc(it.name)}</b>${meta ? `<small>${meta}</small>` : ''}</button>${isNew ? '<span class="new">nowe</span>' : ''}${it.done ? '' : whoChip(it)}</div>`;
+}
+function render() {
+  const active = items.filter(i => !i.archived && !i.done), cart = items.filter(i => !i.archived && i.done);
+  let h = '';
+  const other = presence.find(p => p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS);
+  if (other) h += `<div class="banner"><b>${esc(first(other.name) || 'Druga osoba')}</b> jest teraz w sklepie — to, co odhaczy, zniknie Ci z listy.</div>`;
+  if (!active.length && ready) h += `<div class="empty"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="M14 30h92l-10 50a8 8 0 0 1-8 6H32a8 8 0 0 1-8-6z" fill="var(--or2)" stroke="var(--or)" stroke-width="3" stroke-linejoin="round"/><path d="M40 30l14-20M80 30L66 10" stroke="var(--or)" stroke-width="3" stroke-linecap="round"/><path d="M44 50v20M60 50v20M76 50v20" stroke="var(--or)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg><b>Niczego nie brakuje</b>Wpisz na dole, czego zabrakło w domu.</div>`;
+  for (const [c] of CATS) {
+    const g = active.filter(i => (i.cat || 'Inne') === c).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+    if (!g.length) continue;
+    h += `<section class="aisle"><h2><span>${esc(c)}</span><span>${g.length}</span></h2><div class="box">${g.map(row).join('')}</div></section>`;
+  }
+  if (cart.length) {
+    cart.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    h += `<details class="cart"${active.length ? '' : ' open'}><summary>✓ W koszyku (${cart.length})</summary><div class="box">${cart.map(row).join('')}</div><button class="ghost" id="clear" type="button">Wyczyść koszyk po zakupach</button></details>`;
+  }
+  $('main').innerHTML = h;
+  const n = active.length;
+  $('sub').innerHTML = `<span class="live${ready ? '' : ' off'}"></span>${ready ? (n ? `${n} do kupienia` : 'Lista pusta') : 'Łączenie…'}`;
+  const mine = presence.find(p => p.id === me.uid); const on = !!(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
+  $('shop').classList.toggle('on', on); $('shop').setAttribute('aria-pressed', on); $('shop').textContent = on ? 'W sklepie ✓' : 'Jestem w sklepie';
+  renderChips(); checkHint();
+}
+function renderChips() {
+  const act = items.filter(i => !i.archived).map(i => i.key);
+  const hist = items.filter(i => i.archived && !act.includes(i.key)).sort((a, b) => (b.count || 0) - (a.count || 0) || (b.at || 0) - (a.at || 0)).slice(0, 14);
+  $('chips').innerHTML = hist.map(i => `<button class="chip" type="button" data-id="${esc(i.id)}">+ ${esc(i.name)}</button>`).join('');
+}
+const findDup = text => { const k = norm(text); return k ? items.find(i => !i.archived && similar(i.key, k)) || null : null; };
+function checkHint() {
+  const t = $('txt').value.trim(); const d = t && findDup(t);
+  if (d) {
+    const who = d.by === me.uid ? 'Ty' : (first(d.byName) || 'druga osoba');
+    $('hint').textContent = d.done ? `„${d.name}” jest już w koszyku.` : `„${d.name}” już jest na liście (dodał(a): ${who}).`;
+    $('go').textContent = lastBlocked === norm(t) ? 'Dodaj mimo to' : 'Pokaż';
+  } else { $('hint').textContent = ''; $('go').textContent = 'Dodaj'; }
+}
+function toast(msg, fn) { $('tmsg').textContent = msg; undoFn = fn || null; $('tbtn').style.display = fn ? '' : 'none'; $('toast').classList.add('show'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), 4000); }
+function flash(id) {
+  if (!document.querySelector(`.it[data-id="${CSS.escape(id)}"]`)) { const d = document.querySelector('.cart'); if (d) d.open = true; }
+  requestAnimationFrame(() => { const e = document.querySelector(`.it[data-id="${CSS.escape(id)}"]`); if (e) { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1600); } });
+}
+const itemRef = id => doc(fs, 'lists', LIST, 'items', id);
+// zapis nie jest await-owany: przy słabym zasięgu w sklepie Firestore trzyma go lokalnie i wysyła, gdy wróci sieć
+function save(p) { p.catch(e => toast(e && e.code === 'permission-denied' ? 'Brak dostępu do listy' : 'Nie udało się zapisać')); }
+
+// --- formularz
+$('form').addEventListener('submit', e => {
+  e.preventDefault(); if (!fs) return toast('Jeszcze łączę…');
+  const name = $('txt').value.trim().replace(/\s+/g, ' '); const qty = $('qty').value.trim(); if (!name) return;
+  const k = norm(name); const d = findDup(name);
+  if (d && lastBlocked !== k) { lastBlocked = k; flash(d.id); checkHint(); return; }
+  const old = items.find(i => i.archived && i.key === k);
+  const base = { name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
+  $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint();
+  if (old) save(updateDoc(itemRef(old.id), { ...base, cat: old.cat || guessCat(name) }));
+  else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
+});
+$('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); });
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return; const it = items.find(i => i.id === b.dataset.id); if (!it) return;
+  save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
+});
+$('main').addEventListener('click', e => {
+  if (e.target.closest('#clear')) { const c = items.filter(i => !i.archived && i.done); c.forEach(it => save(updateDoc(itemRef(it.id), { archived: true }))); toast(`Wyczyszczono ${c.length} poz.`); return; }
+  const r = e.target.closest('.it'); if (!r) return; const it = items.find(i => i.id === r.dataset.id); if (!it) return;
+  if (e.target.closest('.ck')) {
+    if (!it.done) {
+      const prev = { done: false, doneBy: null, doneByName: null, doneAt: null, count: it.count || 0 };
+      save(updateDoc(itemRef(it.id), { done: true, doneBy: me.uid, doneByName: me.name, doneAt: Date.now(), count: (it.count || 0) + 1 }));
+      toast(`W koszyku: ${it.name}`, () => save(updateDoc(itemRef(it.id), prev)));
+    } else save(updateDoc(itemRef(it.id), { done: false, doneBy: null, doneByName: null, doneAt: null, count: Math.max(0, (it.count || 1) - 1) }));
+    return;
+  }
+  if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').value = it.cat || 'Inne'; $('sheet').classList.add('show'); }
+});
+$('tbtn').addEventListener('click', () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('show'); });
+const closeSheet = () => { $('sheet').classList.remove('show'); editing = null; };
+$('ecan').addEventListener('click', closeSheet);
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+$('esave').addEventListener('click', () => { const id = editing, n = $('en').value.trim(); if (!id || !n) return; closeSheet(); save(updateDoc(itemRef(id), { name: n, key: norm(n), qty: $('eq').value.trim(), cat: $('ec').value })); });
+$('edel').addEventListener('click', () => { const id = editing, it = items.find(i => i.id === id); closeSheet(); if (!it) return; save(updateDoc(itemRef(id), { archived: true })); toast(`Usunięto: ${it.name}`, () => save(updateDoc(itemRef(id), { archived: false }))); });
+$('shop').addEventListener('click', () => {
+  if (!fs || !me.uid) return; const mine = presence.find(p => p.id === me.uid);
+  const on = !(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
+  save(setDoc(doc(fs, 'lists', LIST, 'presence', me.uid), { active: on, at: Date.now(), name: me.name }));
+});
+
+// --- ustawienia: imię, kolor, link
+function openSetup() {
+  $('myname').value = me.name; $('link').value = shareUrl();
+  $('colors').innerHTML = COLORS.map(c => `<button type="button" class="dot${c === me.color ? ' sel' : ''}" data-c="${c}" style="background:${c}" aria-label="Kolor"></button>`).join('');
+  $('setup').classList.add('show');
+}
+$('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
+$('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(shareUrl()); toast('Link skopiowany'); } catch (e) { $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } });
+$('menu').addEventListener('click', openSetup);
+$('ssave').addEventListener('click', () => {
+  const n = $('myname').value.trim(); if (!n) { $('myname').focus(); return; }
+  me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color); $('setup').classList.remove('show'); render();
+});
+if (!me.name) openSetup();
+
+// --- Firebase
+render();
+const timer = setTimeout(() => { if (!ready) $('sub').innerHTML = '<span class="live off"></span>Brak połączenia — pokazuję zapisane lokalnie'; }, 10000);
+try {
+  const app = initializeApp(firebaseConfig);
+  fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  const auth = getAuth(app);
+  onAuthStateChanged(auth, u => {
+    if (!u) return;
+    if (me.uid) return; me.uid = u.uid;
+    onSnapshot(collection(fs, 'lists', LIST, 'items'), s => {
+      items = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.name);
+      if (!s.metadata.fromCache) { ready = true; clearTimeout(timer); }
+      render();
+    }, () => { clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Brak dostępu do listy'; });
+    onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => { presence = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+  });
+  signInAnonymously(auth).catch(() => { $('sub').innerHTML = '<span class="live off"></span>Nie mogę się połączyć'; });
+} catch (e) { $('sub').innerHTML = '<span class="live off"></span>Brak konfiguracji Firebase'; }

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zakupy">
+<meta name="theme-color" content="#e8590c">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-512.png">
+<title>Wspólne zakupy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, quick, thumb-first — a list you use walking down aisles
+   IDEA: a paper shopping note stuck to the fridge, shared by two hands
+   PICTURE: the list itself, grouped by store aisle, with who-added chips
+   COLOUR and TYPE: carrot orange band, warm paper ground, leaf green ticks; Outfit + Figtree
+   LAYOUT: sticky orange header, aisles below, add-bar pinned at the bottom for the thumb */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbf8f2,#16130f);--card:light-dark(#fff,#221e19);--ink:light-dark(#1f1a14,#f3ede4);
+--mute:light-dark(#7a7064,#a69b8c);--line:light-dark(#ece5d9,#332d26);
+--or:#e8590c;--or2:light-dark(#fff1e6,#3a2416);--leaf:light-dark(#2f7d32,#5fbf63);--leaf2:light-dark(#e8f4e8,#1d2e1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--or);color:#fff;padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+.hrow{display:flex;align-items:center;gap:12px;max-width:640px;margin:0 auto}
+h1{font:700 30px/1.05 Outfit,sans-serif;margin:0;flex:1}
+.sub{max-width:640px;margin:4px auto 0;font-size:14px;opacity:.92;min-height:20px}
+.shop{border:2px solid #fff;background:transparent;color:#fff;border-radius:22px;padding:8px 14px;min-height:44px;font-weight:600;white-space:nowrap}
+.shop.on{background:#fff;color:var(--or)}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:1px}
+.live.off{background:transparent;border:1.5px solid #fff}
+main{max-width:640px;margin:0 auto;padding:8px max(12px,env(safe-area-inset-left))}
+.banner{margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--or2);font-size:15px}
+.banner b{font-weight:600}
+.aisle{margin-top:14px}
+.aisle h2{font:600 13px/1 Figtree,sans-serif;color:var(--mute);margin:0 4px 6px;display:flex;justify-content:space-between}
+.box{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.it{display:flex;align-items:center;gap:10px;padding:6px 10px 6px 6px;border-top:1px solid var(--line);min-height:56px;transition:background .3s}
+.it:first-child{border-top:0}
+.it.flash{background:var(--or2)}
+.ck{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
+.ck i{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;transition:all .15s}
+.done .ck i{background:var(--leaf);border-color:var(--leaf)}
+.ck svg{width:14px;height:14px;opacity:0}.done .ck svg{opacity:1}
+.nm{flex:1;border:0;background:none;text-align:left;padding:6px 0;min-height:44px}
+.nm b{font-weight:500;font-size:17px;display:block}
+.done .nm b{text-decoration:line-through;color:var(--mute)}
+.nm small{color:var(--mute);font-size:13px}
+.who{flex:none;font-size:12px;font-weight:600;padding:3px 8px;border-radius:10px;color:#fff;white-space:nowrap}
+.new{flex:none;font-size:11px;font-weight:700;color:var(--or);border:1.5px solid var(--or);border-radius:8px;padding:1px 6px}
+.cart{margin-top:22px}
+.cart summary{list-style:none;display:flex;align-items:center;gap:8px;padding:12px 4px;font-weight:600;color:var(--leaf);min-height:44px}
+.cart summary::-webkit-details-marker{display:none}
+.cart .box{background:var(--leaf2);border-color:transparent}
+.ghost{border:0;background:none;color:var(--mute);text-decoration:underline;padding:10px 4px;min-height:44px;font-size:14px}
+.empty{text-align:center;padding:48px 20px;color:var(--mute)}
+.empty svg{width:120px;height:96px;margin-bottom:8px}
+.empty b{display:block;color:var(--ink);font:600 20px/1.2 Outfit,sans-serif;margin-bottom:4px}
+.add{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:8px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.addin{max-width:640px;margin:0 auto}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:18px;padding:6px 12px;min-height:36px;font-size:14px;white-space:nowrap}
+.chips:empty{display:none}
+form{display:flex;gap:8px}
+#txt{flex:1;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;font-size:16px;min-height:48px}
+#qty{width:84px;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 10px;font-size:16px;min-height:48px}
+#go{border:0;background:var(--or);color:#fff;border-radius:14px;padding:0 16px;font-weight:600;min-height:48px;white-space:nowrap}
+#hint{font-size:14px;color:var(--or);margin:6px 2px 0;min-height:0}
+#hint:empty{display:none}
+.toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;transition:all .2s;z-index:9;max-width:92vw;font-size:15px}
+.toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast button{border:0;background:none;color:var(--or);font-weight:700;min-height:36px;padding:0 8px}
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center}
+.sheet.show{display:flex}
+.pane{background:var(--card);width:100%;max-width:640px;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.pane h3{margin:0;font:700 22px/1.1 Outfit,sans-serif}
+.pane label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.pane input,.pane select{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font-size:16px;min-height:48px}
+.prow{display:flex;gap:8px;flex-wrap:wrap}
+.prow button{flex:1;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:600}
+.prow .pri{background:var(--or);border-color:var(--or);color:#fff}
+.prow .del{color:#c92a2a}
+.menu{border:0;background:transparent;color:#fff;font-size:26px;line-height:1;width:44px;height:44px;border-radius:22px}
+.colors{display:flex;gap:10px}.dot{width:40px;height:40px;border-radius:50%;border:3px solid transparent}.dot.sel{border-color:var(--ink)}
+.sharebox p{margin:0;font-size:14px;color:var(--mute)}.sharebox{display:grid;gap:8px}.sharebox input{font-size:14px}.tip{font-size:13px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow"><h1>Zakupy</h1><button class="shop" id="shop" type="button" aria-pressed="false">Jestem w sklepie</button><button class="menu" id="menu" type="button" aria-label="Ustawienia">⋯</button></div>
+  <div class="sub" id="sub"><span class="live off"></span>Łączenie…</div>
+</header>
+<main id="main"></main>
+<div class="add">
+  <div class="addin">
+    <div class="chips" id="chips" aria-label="Często kupowane"></div>
+    <form id="form" autocomplete="off">
+      <input id="txt" placeholder="Czego brakuje? np. marchewka" enterkeyhint="done" aria-label="Produkt">
+      <input id="qty" placeholder="ile?" aria-label="Ilość">
+      <button id="go" type="submit">Dodaj</button>
+    </form>
+    <div id="hint" role="status"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" type="button">Cofnij</button></div>
+<div class="sheet" id="sheet">
+  <div class="pane" role="dialog" aria-labelledby="eh">
+    <h3 id="eh">Edytuj</h3>
+    <label>Nazwa<input id="en"></label>
+    <label>Ilość / uwagi<input id="eq" placeholder="np. 2 szt., 1 kg, bez laktozy"></label>
+    <label>Dział<select id="ec"></select></label>
+    <div class="prow"><button class="del" id="edel" type="button">Usuń z listy</button><button id="ecan" type="button">Anuluj</button><button class="pri" id="esave" type="button">Zapisz</button></div>
+  </div>
+</div>
+<div class="sheet" id="setup">
+  <div class="pane" role="dialog" aria-labelledby="sh">
+    <h3 id="sh">Wspólna lista</h3>
+    <label>Twoje imię (widzi je druga osoba)<input id="myname" maxlength="20" placeholder="np. Marcin"></label>
+    <div class="colors" id="colors"></div>
+    <div id="sharebox" class="sharebox">
+      <p>Link do tej listy — wyślij go drugiej osobie. Kto ma link, ten widzi i edytuje listę.</p>
+      <input id="link" readonly>
+      <div class="prow"><button id="copy" type="button">Kopiuj link</button></div>
+      <p class="tip">Na iPhonie: otwórz link w Safari → Udostępnij → „Do ekranu początkowego”.</p>
+    </div>
+    <div class="prow"><button class="pri" id="ssave" type="button">Gotowe</button></div>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
