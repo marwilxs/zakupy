@@ -30,11 +30,14 @@ function guessCat(name) {
   const k = norm(name), cs = cats(), L = home.learned || {};
   if (L[k] && cs.includes(L[k])) return L[k];
   for (const lk in L) if (similar(lk, k) && cs.includes(L[lk])) return L[lk];
+  const fw = k.split(' ')[0]; if (fw.length >= 4) for (const lk in L) if (wsim(lk.split(' ')[0], fw) && cs.includes(L[lk])) return L[lk];
   const w = k.split(' ');
   for (const c of cs) { const keys = KW[c]; if (!keys) continue; for (const kw of keys.split(' ')) if (w.some(x => x.startsWith(kw))) return c; }
   return 'Inne';
 }
-const similar = (a, b) => { if (a === b) return true; if (a.length < 5 || b.length < 5) return false; const n = Math.min(a.length, b.length) - 2; return n >= 4 && a.slice(0, n) === b.slice(0, n); };
+// podobne nazwy (odmiana): każde słowo musi się zgadzać co do rdzenia — „jogurty naturalne” ≈ „jogurt naturalny”, ale „witamina C” ≠ „witamina D”
+const wsim = (x, y) => { if (x === y) return true; const n = Math.min(x.length, y.length) - 2; return n >= 3 && Math.abs(x.length - y.length) <= 2 && x.slice(0, n) === y.slice(0, n); };
+const similar = (a, b) => { if (a === b) return true; const A = a.split(' '), B = b.split(' '); return A.length === B.length && A.every((w, i) => wsim(w, B[i])); };
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 const ACTIVE_MS = 3 * 3600e3;
 
