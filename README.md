@@ -1,4 +1,4 @@
-# Zakupy
+# Nasze Zakupy
 
 Wspólna lista zakupów domowych dla dwóch osób — działa w Safari na iPhonie, można ją dodać do ekranu początkowego.
 

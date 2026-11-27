@@ -1,7 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, disableNetwork, enableNetwork } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const CATS = [
   ['Warzywa i owoce', 'marchew ziemniak cebul czosn pomidor ogor salat papryk jabl banan cytryn pietrusz seler por kapust brokul kalafior grusz winogr trusk pomarancz mandaryn awokado pieczark burak dyni koper szczypior rzodkiew natk owoc warzyw groszek fasolk cukini baklazan limonk imbir kiwi szpinak rukol'],
@@ -37,12 +37,16 @@ const shareUrl = () => location.origin + location.pathname + '#l=' + LIST;
 
 const diag = { auth: 'czekam', authErr: '', snap: 'brak', snapErr: '', lastServer: 0, started: Date.now() };
 let me = { uid: null, name: ls.get('zakupy-name') || '', color: col(ls.get('zakupy-color')) || COLORS[0] };
-function applyColor(c) { document.documentElement.style.setProperty('--hd', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
+function applyColor(c) { document.documentElement.style.setProperty('--hd', c); document.documentElement.style.setProperty('--or', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 applyColor(me.color);
 let fs = null, items = [], presence = [], ready = false, lastBlocked = '', editing = null, undoFn = null, tt = null;
 const seenAtLoad = +(ls.get('zakupy-seen-' + LIST) || 0) || Date.now();
 const markSeen = () => ls.set('zakupy-seen-' + LIST, String(Date.now()));
-document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); });
+let lastKick = 0;
+async function kick() { if (!fs || Date.now() - lastKick < 3000) return; lastKick = Date.now(); try { await disableNetwork(fs); await enableNetwork(fs); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); else kick(); });
+window.addEventListener('online', kick);
+window.addEventListener('pageshow', e => { if (e.persisted) kick(); });
 $('ec').innerHTML = CATS.map(c => `<option>${esc(c[0])}</option>`).join('');
 
 const CHECK = '<svg viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -98,15 +102,39 @@ const itemRef = id => doc(fs, 'lists', LIST, 'items', id);
 // zapis nie jest await-owany: przy słabym zasięgu w sklepie Firestore trzyma go lokalnie i wysyła, gdy wróci sieć
 function save(p) { p.catch(e => toast(e && e.code === 'permission-denied' ? 'Brak dostępu do listy' : 'Nie udało się zapisać')); }
 
+// --- dźwięki (Web Audio, wyciszane przełącznikiem w telefonie)
+let actx = null, soundOn = ls.get('zakupy-sound') !== '0';
+function tone(freq, start, dur, vol = 0.18, type = 'sine', to) {
+  const t = actx.currentTime + start, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SOUNDS = {
+  click: () => tone(1800, 0, 0.03, 0.08, 'triangle'),
+  add: () => { tone(660, 0, 0.09, 0.15); tone(990, 0.07, 0.12, 0.15); },
+  done: () => { tone(1046, 0, 0.12, 0.16); tone(1568, 0.08, 0.22, 0.12); },
+  undo: () => { tone(880, 0, 0.08, 0.14); tone(587, 0.07, 0.12, 0.14); },
+  send: () => tone(400, 0, 0.18, 0.12, 'sine', 1400),
+  rec: () => tone(1200, 0, 0.06, 0.12),
+  warn: () => { tone(330, 0, 0.1, 0.14, 'square'); tone(330, 0.14, 0.1, 0.14, 'square'); },
+};
+function sfx(name) { if (!soundOn || !actx) return; try { if (actx.state === 'suspended') actx.resume(); SOUNDS[name](); } catch (e) {} }
+document.addEventListener('pointerdown', e => {
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (err) { return; }
+  const b = e.target.closest('button,.chip,.tgl');
+  if (b && !b.matches('.ck,#go,#csend,#mic')) sfx('click');
+}, { capture: true, passive: true });
+
 // --- formularz
 $('form').addEventListener('submit', e => {
   e.preventDefault(); if (!fs) return toast('Jeszcze łączę…');
   const name = $('txt').value.trim().replace(/\s+/g, ' '); const qty = $('qty').value.trim(); if (!name) return;
   const k = norm(name); const d = findDup(name);
-  if (d && lastBlocked !== k) { lastBlocked = k; flash(d.id); checkHint(); return; }
+  if (d && lastBlocked !== k) { lastBlocked = k; sfx('warn'); flash(d.id); checkHint(); return; }
   const old = items.find(i => i.archived && i.key === k);
   const base = { name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
-  $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint();
+  $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint(); sfx('add');
   if (old) save(updateDoc(itemRef(old.id), { ...base, cat: old.cat || guessCat(name) }));
   else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
 });
@@ -122,8 +150,8 @@ $('main').addEventListener('click', e => {
     if (!it.done) {
       const prev = { done: false, doneBy: null, doneByName: null, doneAt: null, count: it.count || 0 };
       save(updateDoc(itemRef(it.id), { done: true, doneBy: me.uid, doneByName: me.name, doneAt: Date.now(), count: (it.count || 0) + 1 }));
-      toast(`W koszyku: ${it.name}`, () => save(updateDoc(itemRef(it.id), prev)));
-    } else save(updateDoc(itemRef(it.id), { done: false, doneBy: null, doneByName: null, doneAt: null, count: Math.max(0, (it.count || 1) - 1) }));
+      sfx('done'); toast(`W koszyku: ${it.name}`, () => { sfx('undo'); save(updateDoc(itemRef(it.id), prev)); });
+    } else { sfx('undo'); save(updateDoc(itemRef(it.id), { done: false, doneBy: null, doneByName: null, doneAt: null, count: Math.max(0, (it.count || 1) - 1) })); }
     return;
   }
   if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').value = it.cat || 'Inne'; $('sheet').classList.add('show'); }
@@ -143,13 +171,14 @@ $('shop').addEventListener('click', () => {
 
 // --- ustawienia: imię, kolor, link
 function openSetup() {
-  $('myname').value = me.name; $('link').value = shareUrl();
+  $('myname').value = me.name; $('link').value = shareUrl(); $('snd').checked = soundOn;
   $('colors').innerHTML = COLORS.map(c => `<button type="button" class="dot${c === me.color ? ' sel' : ''}" data-c="${c}" style="background:${c}" aria-label="Kolor"></button>`).join('');
   $('setup').classList.add('show');
 }
 $('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; applyColor(me.color); $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(shareUrl()); toast('Link skopiowany'); } catch (e) { $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } });
 $('menu').addEventListener('click', openSetup);
+$('snd').addEventListener('change', () => { soundOn = $('snd').checked; ls.set('zakupy-sound', soundOn ? '1' : '0'); sfx('click'); });
 $('ssave').addEventListener('click', () => {
   const n = $('myname').value.trim(); if (!n) { $('myname').focus(); return; }
   me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color); $('setup').classList.remove('show'); render();
@@ -180,7 +209,7 @@ $('chatbtn').addEventListener('click', openChat);
 $('cclose').addEventListener('click', () => { $('chat').classList.remove('show'); ls.set('zakupy-read-' + LIST, String(Date.now())); renderChat(); });
 const ctxt = $('ctxt');
 ctxt.addEventListener('input', () => { ctxt.style.height = 'auto'; ctxt.style.height = Math.min(ctxt.scrollHeight, 120) + 'px'; const has = !!ctxt.value.trim(); $('csend').style.display = has ? '' : 'none'; $('mic').style.display = has ? 'none' : ''; });
-const sendMsg = data => { if (!fs || !me.uid) return toast('Jeszcze łączę…'); save(setDoc(doc(collection(fs, 'lists', LIST, 'messages')), { by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), ...data })); };
+const sendMsg = data => { if (!fs || !me.uid) return toast('Jeszcze łączę…'); save(setDoc(doc(collection(fs, 'lists', LIST, 'messages')), { by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), ...data })); sfx('send'); };
 $('cform').addEventListener('submit', e => { e.preventDefault(); const t = ctxt.value.trim(); if (!t) return; sendMsg({ text: t.slice(0, 2000) }); ctxt.value = ''; ctxt.dispatchEvent(new Event('input')); });
 ctxt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); $('cform').requestSubmit(); } });
 
@@ -197,7 +226,7 @@ async function startRec(e) {
   try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 }); } catch (err) { rec = new MediaRecorder(stream); }
   rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
   rec.onstop = finishRec;
-  rec.start(); recStart = Date.now(); $('mic').classList.add('rec');
+  sfx('rec'); rec.start(); recStart = Date.now(); $('mic').classList.add('rec');
   const tick = () => { const s = Math.floor((Date.now() - recStart) / 1000); $('recinfo').textContent = `Nagrywanie ${s} s / ${MAX_S} s — puść, aby wysłać; zjedź w bok, aby anulować`; if (s >= MAX_S) stopRec(); };
   tick(); recTimer = setInterval(tick, 250);
 }
