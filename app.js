@@ -1,7 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const CATS = [
   ['Warzywa i owoce', 'marchew ziemniak cebul czosn pomidor ogor salat papryk jabl banan cytryn pietrusz seler por kapust brokul kalafior grusz winogr trusk pomarancz mandaryn awokado pieczark burak dyni koper szczypior rzodkiew natk owoc warzyw groszek fasolk cukini baklazan limonk imbir kiwi szpinak rukol'],
@@ -151,6 +151,75 @@ $('ssave').addEventListener('click', () => {
 });
 if (!me.name) openSetup();
 
+// --- powiadomienia w apce (dźwięk + pasek)
+let actx = null, presenceLoaded = false, msgsLoaded = false, msgs = [];
+document.addEventListener('pointerdown', () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }, { passive: true });
+function beep() {
+  if (!actx) return;
+  try { const t = actx.currentTime; [880, 1175].forEach((f, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + i * 0.15); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.15 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.15 + 0.14); o.connect(g).connect(actx.destination); o.start(t + i * 0.15); o.stop(t + i * 0.15 + 0.15); }); } catch (e) {}
+}
+function notify(text) { toast(text); beep(); }
+
+// --- czat
+const chatOpen = () => $('chat').classList.contains('show');
+const fmtTime = ms => { const d = new Date(ms), n = new Date(); const hm = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === n.toDateString() ? hm : d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' ' + hm; };
+function renderChat() {
+  const lastRead = +(ls.get('zakupy-read-' + LIST) || 0);
+  const unread = msgs.filter(m => m.by !== me.uid && (m.at || 0) > lastRead).length;
+  $('badge').textContent = unread > 9 ? '9+' : unread; $('badge').classList.toggle('on', unread > 0 && !chatOpen());
+  if (!chatOpen()) return;
+  const box = $('msgs'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML = msgs.length ? msgs.map(m => {
+    const mine = m.by === me.uid;
+    const body = m.audio && /^data:audio\/[a-z0-9.+-]+(;codecs=[a-z0-9.,]+)?;base64,/i.test(m.audio) ? `<audio controls preload="metadata" src="${esc(m.audio)}"></audio>` : `<p>${esc(m.text || '')}</p>`;
+    return `<div class="msg${mine ? ' me' : ''}"><div class="mt"><b style="color:${esc(/^#[0-9a-f]{6}$/i.test(m.byColor) ? m.byColor : 'inherit')}">${esc(mine ? 'Ty' : (first(m.byName) || 'Druga osoba'))}</b><span>${fmtTime(m.at || 0)}${m.dur ? ' · ' + m.dur + ' s' : ''}</span></div>${body}</div>`;
+  }).join('') : '<div class="cempty">Napisz albo przytrzymaj mikrofon i nagraj wiadomość.</div>';
+  if (atBottom || box.dataset.first !== '1') { box.scrollTop = box.scrollHeight; box.dataset.first = '1'; }
+  ls.set('zakupy-read-' + LIST, String(Date.now()));
+}
+function openChat() { $('chat').classList.add('show'); $('msgs').dataset.first = ''; renderChat(); $('badge').classList.remove('on'); }
+$('chatbtn').addEventListener('click', openChat);
+$('cclose').addEventListener('click', () => { $('chat').classList.remove('show'); ls.set('zakupy-read-' + LIST, String(Date.now())); renderChat(); });
+const ctxt = $('ctxt');
+ctxt.addEventListener('input', () => { ctxt.style.height = 'auto'; ctxt.style.height = Math.min(ctxt.scrollHeight, 120) + 'px'; const has = !!ctxt.value.trim(); $('csend').style.display = has ? '' : 'none'; $('mic').style.display = has ? 'none' : ''; });
+const sendMsg = data => { if (!fs || !me.uid) return toast('Jeszcze łączę…'); save(setDoc(doc(collection(fs, 'lists', LIST, 'messages')), { by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), ...data })); };
+$('cform').addEventListener('submit', e => { e.preventDefault(); const t = ctxt.value.trim(); if (!t) return; sendMsg({ text: t.slice(0, 2000) }); ctxt.value = ''; ctxt.dispatchEvent(new Event('input')); });
+ctxt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); $('cform').requestSubmit(); } });
+
+// wiadomości głosowe: przytrzymaj mikrofon, puść = wyślij, zjedź palcem w bok = anuluj
+const MAX_S = 45; let held = false, startX = 0, rec = null, chunks = [], recStart = 0, recTimer = null, cancelRec = false, stream = null;
+function pickMime() { for (const m of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m; return ''; }
+async function startRec(e) {
+  e.preventDefault(); if (rec) return; held = true; startX = e.clientX;
+  try { mic.setPointerCapture(e.pointerId); } catch (err) {}
+  if (!window.MediaRecorder || !navigator.mediaDevices) return toast('Ten telefon nie nagrywa w przeglądarce');
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (err) { return toast('Brak dostępu do mikrofonu'); }
+  if (!held) { stream.getTracks().forEach(t => t.stop()); return toast('Mikrofon gotowy — przytrzymaj przycisk i mów'); }
+  const mime = pickMime(); chunks = []; cancelRec = false;
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 }); } catch (err) { rec = new MediaRecorder(stream); }
+  rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  rec.onstop = finishRec;
+  rec.start(); recStart = Date.now(); $('mic').classList.add('rec');
+  const tick = () => { const s = Math.floor((Date.now() - recStart) / 1000); $('recinfo').textContent = `Nagrywanie ${s} s / ${MAX_S} s — puść, aby wysłać; zjedź w bok, aby anulować`; if (s >= MAX_S) stopRec(); };
+  tick(); recTimer = setInterval(tick, 250);
+}
+function stopRec(cancel) { if (!rec || rec.state === 'inactive') return; if (cancel) cancelRec = true; clearInterval(recTimer); try { rec.stop(); } catch (e) {} }
+function finishRec() {
+  const dur = Math.round((Date.now() - recStart) / 1000), type = rec.mimeType || chunks[0]?.type || 'audio/mp4';
+  stream && stream.getTracks().forEach(t => t.stop()); rec = null; $('mic').classList.remove('rec'); $('recinfo').textContent = '';
+  if (cancelRec) return toast('Anulowano nagranie');
+  if (dur < 1) return toast('Przytrzymaj dłużej, żeby nagrać');
+  const blob = new Blob(chunks, { type });
+  if (blob.size > 700000) return toast('Nagranie za duże — nagraj krócej');
+  const r = new FileReader(); r.onload = () => sendMsg({ audio: r.result, dur }); r.readAsDataURL(blob);
+}
+const mic = $('mic');
+mic.addEventListener('pointerdown', startRec);
+mic.addEventListener('pointerup', () => { held = false; stopRec(false); });
+mic.addEventListener('pointercancel', () => { held = false; stopRec(true); });
+mic.addEventListener('pointermove', e => { if (rec && Math.abs(e.clientX - startX) > 90) { held = false; stopRec(true); } });
+mic.addEventListener('contextmenu', e => e.preventDefault());
+
 // --- Firebase
 render();
 const timer = setTimeout(() => { if (!ready) $('sub').innerHTML = '<span class="live off"></span>Brak połączenia — pokazuję zapisane lokalnie'; }, 10000);
@@ -166,7 +235,19 @@ try {
       if (!s.metadata.fromCache) { ready = true; clearTimeout(timer); }
       render();
     }, () => { clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Brak dostępu do listy'; });
-    onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => { presence = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+    onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
+      const was = presence.filter(p => p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS).map(p => p.id);
+      presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (presenceLoaded) for (const p of presence) if (p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS && !was.includes(p.id)) notify(`${first(p.name) || 'Druga osoba'} jest teraz w sklepie`);
+      presenceLoaded = true; render();
+    }, () => {});
+    onSnapshot(query(collection(fs, 'lists', LIST, 'messages'), orderBy('at', 'desc'), limit(100)), s => {
+      if (msgsLoaded) for (const ch of s.docChanges()) {
+        const m = ch.doc.data();
+        if (ch.type === 'added' && m.by !== me.uid && !s.metadata.hasPendingWrites && !chatOpen()) notify(`${first(m.byName) || 'Druga osoba'}: ${m.audio ? 'wiadomość głosowa' : String(m.text || '').slice(0, 60)}`);
+      }
+      msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); msgsLoaded = true; renderChat();
+    }, () => {});
   });
   signInAnonymously(auth).catch(() => { $('sub').innerHTML = '<span class="live off"></span>Nie mogę się połączyć'; });
 } catch (e) { $('sub').innerHTML = '<span class="live off"></span>Brak konfiguracji Firebase'; }
