@@ -1,7 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, disableNetwork, enableNetwork, FieldPath } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, onSnapshot, query, orderBy, limit, getDocs, disableNetwork, enableNetwork, FieldPath } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 
 const DEFAULT_CATS = [
   ['Warzywa i owoce', 'marchew ziemniak cebul czosn pomidor ogor salat papryk jabl banan cytryn pietrusz seler por kapust brokul kalafior grusz winogr trusk pomarancz mandaryn awokado pieczark burak dyni koper szczypior rzodkiew natk owoc warzyw groszek fasolk cukini baklazan limonk imbir kiwi szpinak rukol'],
@@ -47,10 +47,23 @@ function listIdFromUrl() { const m = location.hash.match(/l=([A-Za-z0-9]{16,40})
 const newId = () => { const a = new Uint8Array(20); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join(''); };
 const urlList = listIdFromUrl(), storedList = ls.get('zakupy-list');
 // tryb startu: 'create' (pierwsze uruchomienie bez zaproszenia), 'join' (otwarty link do innego domu), null (zwykłe otwarcie)
-let mode = null, LIST = urlList || storedList;
-if (!LIST) { mode = 'create'; LIST = newId(); }
-else if (urlList && (urlList !== storedList || !ls.get('zakupy-name'))) mode = 'join';
+// lista domów na tym telefonie: [{ id, name }] — można należeć do kilku i przełączać się między nimi
+let homes = []; try { homes = JSON.parse(ls.get('zakupy-homes') || '[]').filter(h => h && /^[A-Za-z0-9]{16,40}$/.test(h.id)); } catch (e) {}
+if (storedList && !homes.some(h => h.id === storedList)) homes.push({ id: storedList, name: '' });
+const saveHomes = () => ls.set('zakupy-homes', JSON.stringify(homes));
+const known = id => homes.some(h => h.id === id);
+saveHomes();
+let mode = null, LIST = null;
+const wantNew = location.hash === '#nowy';
+if (wantNew) { mode = 'create'; LIST = newId(); }
+else if (urlList && !known(urlList)) { mode = 'join'; LIST = urlList; }
+// otwarte z ekranu początkowego → ostatnio używany dom (adres startowy to zawsze pierwsze zaproszenie); z linku w Safari → dom z linku
+else if (urlList) LIST = navigator.standalone && storedList && known(storedList) ? storedList : urlList;
+else if (storedList && known(storedList)) LIST = storedList;
+else if (homes.length) LIST = homes[0].id;
+else { mode = 'create'; LIST = newId(); }
 if (!mode) { ls.set('zakupy-list', LIST); if (urlList !== LIST) history.replaceState(null, '', location.pathname + '#l=' + LIST); }
+const goHome = id => { ls.set('zakupy-list', id); location.replace(location.pathname + '#l=' + id); setTimeout(() => location.reload(), 50); };
 const appUrl = () => location.origin + location.pathname;
 const shareUrl = () => appUrl() + '#l=' + LIST;
 
@@ -213,7 +226,8 @@ function openSetup() {
   $('myname').value = me.name; $('homename').value = home.name || ''; $('link').value = shareUrl(); $('snd').checked = soundOn;
   $('colors').innerHTML = dots(me.color); drawQR($('qr'), shareUrl());
   editCats = cats().map(c => ({ name: c, orig: c })); renderCats();
-  confirmNew = false; $('newhome').textContent = 'Załóż nowy dom';
+  confirmNew = false; $('newhome').textContent = 'Załóż nowy dom'; confirmLeave = false; $('leavehome').textContent = 'Opuść ten dom na tym telefonie';
+  $('myhomes').innerHTML = homes.map(h => `<button type="button" class="homerow${h.id === LIST ? ' cur' : ''}" data-id="${esc(h.id)}"><b>${esc(h.name || 'Dom bez nazwy')}</b><small>${h.id === LIST ? 'otwarty teraz' : 'przełącz'}</small></button>`).join('');
   $('setup').classList.add('show');
 }
 $('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; applyColor(me.color); $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
@@ -221,10 +235,10 @@ async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); t
 $('copy').addEventListener('click', () => copyText(shareUrl(), 'Zaproszenie skopiowane — wyślij je domownikowi'));
 $('recommend').addEventListener('click', () => copyText(appUrl(), 'Link do apki skopiowany'));
 $('newhome').addEventListener('click', () => {
-  if (!confirmNew) { confirmNew = true; $('newhome').textContent = 'Na pewno? Dotknij ponownie'; return; }
-  ls.set('zakupy-list', ''); location.replace(appUrl()); setTimeout(() => location.reload(), 50);
+  location.replace(appUrl() + '#nowy'); setTimeout(() => location.reload(), 50);
 });
 $('menu').addEventListener('click', openSetup);
+$('myhomes').addEventListener('click', e => { const b = e.target.closest('.homerow'); if (b && b.dataset.id !== LIST) goHome(b.dataset.id); });
 $('snd').addEventListener('change', () => { soundOn = $('snd').checked; ls.set('zakupy-sound', soundOn ? '1' : '0'); sfx('click'); });
 $('ssave').addEventListener('click', () => {
   const n = $('myname').value.trim(); if (!n) { $('myname').focus(); return; }
@@ -245,25 +259,48 @@ $('ssave').addEventListener('click', () => {
   $('setup').classList.remove('show'); render();
 });
 
+// --- przełączanie domów
+function renderHomeBtn() { $('homebtn').style.display = homes.length > 1 ? '' : 'none'; }
+async function openHomes() {
+  const box = $('homelist');
+  const draw = counts => { box.innerHTML = homes.map(h => `<button type="button" class="homerow${h.id === LIST ? ' cur' : ''}" data-id="${esc(h.id)}"><b>${esc(h.name || 'Dom bez nazwy')}</b><small>${h.id === LIST ? 'otwarty teraz' : (counts[h.id] == null ? '' : counts[h.id] ? counts[h.id] + ' do kupienia' : 'lista pusta')}</small></button>`).join(''); };
+  draw({}); $('homes').classList.add('show');
+  const counts = {}; counts[LIST] = items.filter(i => !i.archived && !i.done).length;
+  for (const h of homes) if (h.id !== LIST && fs) { try { const s = await getDocs(collection(fs, 'lists', h.id, 'items')); counts[h.id] = s.docs.filter(d => { const x = d.data(); return x.name && !x.archived && !x.done; }).length; } catch (e) {} }
+  draw(counts);
+}
+$('homebtn').addEventListener('click', openHomes);
+$('homelist').addEventListener('click', e => { const b = e.target.closest('.homerow'); if (!b) return; if (b.dataset.id === LIST) return $('homes').classList.remove('show'); goHome(b.dataset.id); });
+$('hclose').addEventListener('click', () => $('homes').classList.remove('show'));
+$('hnew').addEventListener('click', () => { location.replace(appUrl() + '#nowy'); setTimeout(() => location.reload(), 50); });
+let confirmLeave = false;
+$('leavehome').addEventListener('click', () => {
+  if (!confirmLeave) { confirmLeave = true; $('leavehome').textContent = 'Na pewno? Dotknij ponownie'; return; }
+  homes = homes.filter(h => h.id !== LIST); saveHomes();
+  if (homes.length) goHome(homes[0].id); else { ls.set('zakupy-list', ''); location.replace(appUrl()); setTimeout(() => location.reload(), 50); }
+});
+renderHomeBtn();
+
 // --- powitanie: załóż dom albo dołącz z zaproszenia
 let wColor = me.color;
 function openWelcome() {
   if (!$('welcome').classList.contains('show')) { $('wname').value = me.name; $('wcolors').innerHTML = dots(wColor); }
-  $('wstay').style.display = mode === 'join' && storedList ? '' : 'none';
+  $('wstay').style.display = homes.length ? '' : 'none';
   const join = mode === 'join';
   $('whomebox').style.display = join ? 'none' : '';
   $('wh').textContent = join ? 'Zaproszenie' : 'Nasze Zakupy';
-  $('wtxt').textContent = join ? (home.name ? `Dołączasz do domu „${home.name}”. Zobaczysz jego wspólną listę zakupów i czat.` : 'Dołączasz do wspólnej listy zakupów domu, który Cię zaprosił.')
+  $('wtxt').textContent = join ? (home.name ? `Dołączasz do domu „${home.name}”. Zobaczysz jego wspólną listę zakupów i czat.${homes.length ? ' Twój obecny dom zostaje — przełączysz się ikoną domku u góry.' : ''}` : 'Dołączasz do wspólnej listy zakupów domu, który Cię zaprosił.')
     : 'Wspólna lista zakupów dla domowników. Załóż swój dom, a potem zaproś do niego partnera lub rodzinę. Masz zaproszenie od domownika? Otwórz jego link.';
   $('wgo').textContent = join ? 'Dołącz' : 'Załóż dom';
   $('welcome').classList.add('show');
 }
-$('wstay').addEventListener('click', () => { location.replace(appUrl() + '#l=' + storedList); setTimeout(() => location.reload(), 50); });
+$('wstay').addEventListener('click', () => goHome(storedList && known(storedList) ? storedList : homes[0].id));
 $('wcolors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; wColor = b.dataset.c; applyColor(wColor); $('wcolors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
 $('wgo').addEventListener('click', () => {
   const n = $('wname').value.trim(); if (!n) return $('wname').focus();
   const hn = $('whome').value.trim(); if (mode === 'create' && !hn) return $('whome').focus();
   me.name = n; me.color = wColor; ls.set('zakupy-name', n); ls.set('zakupy-color', wColor); ls.set('zakupy-list', LIST);
+  if (!known(LIST)) { homes.push({ id: LIST, name: mode === 'create' ? hn : (home.name || '') }); saveHomes(); renderHomeBtn(); }
   history.replaceState(null, '', appUrl() + '#l=' + LIST);
   if (mode === 'create') { pendingHome = hn; if (fs && me.uid) ensureHome(); }
   mode = null; $('welcome').classList.remove('show'); render();
@@ -352,7 +389,7 @@ try {
       render();
     }, e => { diag.snapErr = (e && (e.code || e.message)) || '?'; clearTimeout(timer); $('sub').innerHTML = '<span class="live off"></span>Błąd połączenia — dotknij, aby zobaczyć'; });
     onSnapshot(homeRef(), s => {
-      if (s.exists()) home = { name: '', learned: {}, ...s.data() };
+      if (s.exists()) { home = { name: '', learned: {}, ...s.data() }; const h = homes.find(x => x.id === LIST); if (h && h.name !== home.name) { h.name = home.name; saveHomes(); renderHomeBtn(); } }
       else if (!s.metadata.fromCache && !mode) { pendingHome = pendingHome || 'Nasz dom'; } // dom sprzed tej wersji — utwórz ustawienia
       homeLoaded = true; ensureHome();
       if (mode === 'join' && $('welcome').classList.contains('show')) openWelcome();
