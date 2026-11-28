@@ -121,7 +121,6 @@ function render() {
   $('sub').innerHTML = `<span class="live${ready ? '' : ' off'}"></span>${home.name ? esc(home.name) + ' · ' : ''}${ready ? (n ? `${n} do kupienia` : 'Lista pusta') : 'Łączenie…'}`;
   const mine = presence.find(p => p.id === me.uid); const on = !!(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
   $('shop').classList.toggle('on', on); $('shop').setAttribute('aria-pressed', on); $('shop').textContent = on ? 'W sklepie ✓' : 'Jestem w sklepie';
-  if (presenceReady && !on && ls.get('zakupy-store-' + LIST)) { finishSession(); ls.set('zakupy-store-' + LIST, ''); }
   renderChips(); checkHint();
 }
 function renderChips() {
@@ -486,7 +485,10 @@ try {
       render();
     }, () => {});
     onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
+      const wasOn = presenceReady && imShopping();
       presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      // zakupy zakończone na innym urządzeniu albo wygasłe → zapisz kolejność i wyczyść sklep
+      if (wasOn && !imShopping() && ls.get('zakupy-store-' + LIST)) { finishSession(); ls.set('zakupy-store-' + LIST, ''); }
       presenceLoaded = true; presenceReady = true; render();
     }, () => {});
     onSnapshot(query(collection(fs, 'lists', LIST, 'messages'), orderBy('at', 'desc'), limit(100)), s => {
