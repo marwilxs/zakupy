@@ -146,6 +146,12 @@ form{display:flex;gap:8px}
 .storebar{margin:10px 0 0;font-size:14px;color:var(--mute)}.storebar b{color:var(--or)}
 .cname{flex:1;padding:10px 4px;font-size:16px}
 .fbtxt{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font:16px/1.4 Figtree,sans-serif;color:var(--ink);resize:vertical}
+.doc{font-size:15px;line-height:1.5}
+.doc details{border-top:1px solid var(--line);padding:4px 0}
+.doc summary{font-weight:600;font-size:16px;padding:10px 0;cursor:pointer;color:var(--ink)}
+.doc ul{margin:0 0 8px;padding-left:20px}.doc li{margin:6px 0}
+.doc .ver{margin:12px 0 4px;font-weight:600}.doc .ver small{color:var(--mute);font-weight:400;margin-left:6px}
+.linkbtn{border:0;background:none;color:var(--or);font-weight:600;text-align:left;padding:4px 0;min-height:36px;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -223,6 +229,7 @@ form{display:flex;gap:8px}
       <div class="prow"><button class="del" id="leavehome" type="button">Opuść ten dom na tym telefonie</button></div>
     </section>
     <section class="grp"><h4>Więcej</h4>
+      <div class="prow"><button id="helpopen" type="button">Instrukcja</button><button id="newsopen" type="button">Co nowego</button></div>
       <div class="prow"><button id="fbopen" type="button">Zgłoś pomysł lub błąd</button></div>
       <div class="prow"><button id="recommend" type="button">Poleć apkę znajomym</button></div>
       <p class="tip">Znajomi dostaną link do pustej apki i założą własny dom.</p>
@@ -262,10 +269,25 @@ form{display:flex;gap:8px}
     <div class="prow"><button id="fbcancel" type="button">Anuluj</button><button class="pri" id="fbsend" type="button">Wyślij</button></div>
   </div>
 </div>
+<div class="sheet" id="help">
+  <div class="pane scrollp" role="dialog" aria-labelledby="hlh">
+    <h3 id="hlh">Instrukcja</h3>
+    <div id="helpbody" class="doc"></div>
+    <div class="prow sticky"><button class="pri" id="helpclose" type="button">Zamknij</button></div>
+  </div>
+</div>
+<div class="sheet" id="news">
+  <div class="pane scrollp" role="dialog" aria-labelledby="nh">
+    <h3 id="nh">Co nowego</h3>
+    <div id="newsbody" class="doc"></div>
+    <div class="prow sticky"><button id="newshelp" type="button">Instrukcja</button><button class="pri" id="newsclose" type="button">OK</button></div>
+  </div>
+</div>
 <div class="sheet" id="welcome">
   <div class="pane scrollp" role="dialog" aria-labelledby="wh">
     <h3 id="wh">Nasze Zakupy</h3>
     <p class="tip" id="wtxt"></p>
+    <button class="linkbtn" id="whelp" type="button">Jak to działa? Zobacz instrukcję</button>
     <label>Twoje imię<input id="wname" maxlength="20" placeholder="np. Marcin"></label>
     <label id="whomebox">Nazwa domu<input id="whome" maxlength="30" placeholder="np. Wilkowie"></label>
     <div class="fld"><span class="lbl">Twój kolor</span><div class="colors" id="wcolors"></div></div>

@@ -322,6 +322,37 @@ $('fbsend').addEventListener('click', () => {
   save(setDoc(doc(collection(fs, 'feedback')), { text: t.slice(0, 2000), from: me.name, home: home.name || '', ver: String(window.APP_VERSION || ''), at: Date.now(), status: 'nowe' }));
   $('feedback').classList.remove('show'); toast('Dzięki! Zgłoszenie wysłane'); sfx('send');
 });
+// --- instrukcja i „Co nowego”
+const VER = String(window.APP_VERSION || '0');
+async function loadText(f) { const r = await fetch(f + '?v=' + encodeURIComponent(VER), { cache: 'no-store' }); if (!r.ok) throw 0; return r.text(); }
+async function openHelp() {
+  ['setup', 'news', 'welcome'].forEach(id => $(id).classList.remove('show'));
+  $('help').classList.add('show');
+  if (!$('helpbody').dataset.ok) { try { $('helpbody').innerHTML = await loadText('help.html'); $('helpbody').dataset.ok = '1'; } catch (e) { $('helpbody').textContent = 'Nie udało się wczytać instrukcji — sprawdź internet.'; } }
+}
+let changelog = null;
+async function openNews(onlyNew) {
+  try { if (!changelog) changelog = JSON.parse(await loadText('changelog.json')); } catch (e) { if (onlyNew) return; changelog = []; }
+  const seen = +(ls.get('zakupy-seenver') || 0);
+  const list = onlyNew ? changelog.filter(c => +c.v > seen) : changelog;
+  if (onlyNew && !list.length) return;
+  const fmt = d => { try { return new Date(d).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' }); } catch (e) { return d; } };
+  $('newsbody').innerHTML = (list.length ? list : changelog).map(c => `<p class="ver">Wersja ${esc(c.v)}<small>${esc(fmt(c.date))}</small></p><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('') || '<p>Brak informacji.</p>';
+  $('nh').textContent = onlyNew ? 'Co nowego w apce' : 'Historia zmian';
+  $('setup').classList.remove('show'); $('news').classList.add('show');
+}
+$('helpopen').addEventListener('click', openHelp);
+$('whelp').addEventListener('click', openHelp);
+$('newshelp').addEventListener('click', openHelp);
+$('helpclose').addEventListener('click', () => { $('help').classList.remove('show'); if (mode) openWelcome(); });
+$('newsopen').addEventListener('click', () => openNews(false));
+$('newsclose').addEventListener('click', () => { $('news').classList.remove('show'); ls.set('zakupy-seenver', VER); });
+// po aktualizacji pokaż raz, co się zmieniło (nowym użytkownikom nie — dla nich jest instrukcja)
+if (me.name && !mode) {
+  if (!ls.get('zakupy-seenver')) ls.set('zakupy-seenver', '13'); // dotychczasowi użytkownicy: pokaż ostatnie nowości
+  if (+ls.get('zakupy-seenver') < +VER) setTimeout(() => openNews(true), 800);
+} else ls.set('zakupy-seenver', VER);
+
 $('recommend').addEventListener('click', () => copyText(appUrl(), 'Link do apki skopiowany'));
 $('newhome').addEventListener('click', () => {
   location.replace(appUrl() + '#nowy'); setTimeout(() => location.reload(), 50);
