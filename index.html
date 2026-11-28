@@ -140,6 +140,12 @@ form{display:flex;gap:8px}
 .homerow{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px;min-height:56px}
 .homerow b{font-weight:600;font-size:17px}.homerow small{color:var(--mute);font-size:13px;white-space:nowrap}
 .homerow.cur{border-color:var(--or);background:var(--or2)}
+.chip.sug{border-color:var(--or);color:var(--or);font-weight:600}
+.promo{display:block;text-align:center;padding:12px;border-radius:12px;border:1.5px dashed var(--line);color:var(--or);font-weight:600;text-decoration:none}
+.storerow{display:flex;gap:8px}.storerow .homerow{flex:1}.ord{flex:none;width:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);font-size:20px}
+.storebar{margin:10px 0 0;font-size:14px;color:var(--mute)}.storebar b{color:var(--or)}
+.cname{flex:1;padding:10px 4px;font-size:16px}
+.fbtxt{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font:16px/1.4 Figtree,sans-serif;color:var(--ink);resize:vertical}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -179,6 +185,7 @@ form{display:flex;gap:8px}
     <label>Nazwa<input id="en"></label>
     <label>Ilość / uwagi<input id="eq" placeholder="np. 2 szt., 1 kg, bez laktozy"></label>
     <label>Dział<select id="ec"></select></label>
+    <a class="promo" id="promo" href="https://blix.pl/" target="_blank" rel="noopener">Szukaj promocji w gazetkach (Blix) ↗</a>
     <div class="prow"><button class="del" id="edel" type="button">Usuń z listy</button><button id="ecan" type="button">Anuluj</button><button class="pri" id="esave" type="button">Zapisz</button></div>
   </div>
 </div>
@@ -216,6 +223,7 @@ form{display:flex;gap:8px}
       <div class="prow"><button class="del" id="leavehome" type="button">Opuść ten dom na tym telefonie</button></div>
     </section>
     <section class="grp"><h4>Więcej</h4>
+      <div class="prow"><button id="fbopen" type="button">Zgłoś pomysł lub błąd</button></div>
       <div class="prow"><button id="recommend" type="button">Poleć apkę znajomym</button></div>
       <p class="tip">Znajomi dostaną link do pustej apki i założą własny dom.</p>
     </section>
@@ -227,6 +235,31 @@ form{display:flex;gap:8px}
     <h3 id="hh">Twoje domy</h3>
     <div id="homelist" class="homelist"></div>
     <div class="prow"><button id="hnew" type="button">Załóż nowy dom</button><button class="pri" id="hclose" type="button">Zamknij</button></div>
+  </div>
+</div>
+<div class="sheet" id="stores">
+  <div class="pane scrollp" role="dialog" aria-labelledby="sth">
+    <h3 id="sth">W którym sklepie jesteś?</h3>
+    <div id="storelist" class="homelist"></div>
+    <div class="catadd"><input id="newstore" maxlength="40" placeholder="Nowy sklep, np. Biedronka Kawia"><button id="addstore" type="button">Dodaj</button></div>
+    <p class="tip">Apka uczy się kolejności działów z tego, w jakiej kolejności odhaczasz produkty. ⇅ pozwala ustawić ją ręcznie.</p>
+    <div class="prow"><button id="nostore" type="button">Bez wybierania sklepu</button><button id="stclose" type="button">Anuluj</button></div>
+  </div>
+</div>
+<div class="sheet" id="order">
+  <div class="pane scrollp" role="dialog" aria-labelledby="oh">
+    <h3 id="oh">Kolejność</h3>
+    <p class="tip">Ustaw działy w kolejności, w jakiej je mijasz — od wejścia do kasy.</p>
+    <div id="ordlist" class="catlist"></div>
+    <div class="prow"><button class="del" id="odel" type="button">Usuń sklep</button><button id="ocancel" type="button">Anuluj</button><button class="pri" id="osave" type="button">Zapisz</button></div>
+  </div>
+</div>
+<div class="sheet" id="feedback">
+  <div class="pane" role="dialog" aria-labelledby="fbh">
+    <h3 id="fbh">Zgłoś pomysł lub błąd</h3>
+    <p class="tip">Napisz, czego brakuje albo co nie działa. Zgłoszenie trafi do autora apki.</p>
+    <textarea id="fbtxt" rows="5" maxlength="2000" class="fbtxt" placeholder="np. Chciałbym móc dodać zdjęcie produktu"></textarea>
+    <div class="prow"><button id="fbcancel" type="button">Anuluj</button><button class="pri" id="fbsend" type="button">Wyślij</button></div>
   </div>
 </div>
 <div class="sheet" id="welcome">

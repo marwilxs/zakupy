@@ -3,6 +3,12 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Każdy dom ma długi, losowy identyfikator (jest tylko w linku zaproszenia).
     // Nie da się wylistować domów — trzeba znać identyfikator.
+    // zgłoszenia pomysłów/błędów: każdy może wysłać, nikt nie może czytać (autor czyta w konsoli Firebase)
+    match /feedback/{id} {
+      allow create: if request.auth != null && request.resource.data.text is string
+                    && request.resource.data.text.size() <= 2000;
+      allow read, update, delete: if false;
+    }
     match /lists/{listId} {
       allow get, create, update: if request.auth != null && listId.size() >= 16;
       allow list, delete: if false;

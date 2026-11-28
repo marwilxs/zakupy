@@ -22,7 +22,19 @@ const col = c => { c = OLD[String(c).toLowerCase()] || c; return /^#[0-9a-f]{6}$
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+var presenceReady = false;
 const KW = Object.fromEntries(DEFAULT_CATS);
+const PRODUCTS = ('Marchewka,Ziemniaki,Cebula,Czosnek,Pomidory,Ogórki,Sałata,Papryka,Jabłka,Banany,Cytryny,Pietruszka,Seler,Por,Kapusta,Brokuły,Kalafior,Gruszki,Winogrona,Truskawki,Pomarańcze,Mandarynki,Awokado,Pieczarki,Buraki,Koperek,Szczypiorek,Rzodkiewka,Natka pietruszki,Cukinia,Bakłażan,Limonki,Imbir,Kiwi,Szpinak,Rukola,Pomidorki koktajlowe,Ogórki kiszone,' +
+  'Chleb,Chleb żytni,Bułki,Bagietka,Rogaliki,Tortille,Grahamki,Chałka,Drożdżówki,Pieczywo tostowe,' +
+  'Mleko,Mleko roślinne,Jogurt naturalny,Jogurt grecki,Ser żółty,Ser biały,Twaróg,Masło,Śmietana,Śmietanka 30%,Kefir,Maślanka,Jajka,Mozzarella,Parmezan,Feta,Skyr,Serek wiejski,Serek homogenizowany,Margaryna,Ser pleśniowy,' +
+  'Kurczak,Filet z kurczaka,Udka z kurczaka,Schab,Szynka,Kiełbasa,Parówki,Wołowina,Mięso mielone,Indyk,Łosoś,Tuńczyk w puszce,Boczek,Salami,Kabanosy,Pasztet,Krewetki,Dorsz,Polędwica,Wędlina,' +
+  'Makaron,Ryż,Kasza gryczana,Kasza jaglana,Mąka,Cukier,Sól,Olej,Oliwa,Ocet,Pieprz,Kawa,Herbata,Płatki owsiane,Musli,Dżem,Miód,Ketchup,Majonez,Musztarda,Koncentrat pomidorowy,Pomidory w puszce,Fasola w puszce,Kukurydza w puszce,Groszek konserwowy,Bulion,Kakao,Orzechy,Drożdże,Soczewica,Ciecierzyca,Proszek do pieczenia,Cukier puder,Erytrytol,Przyprawy,' +
+  'Mrożonki,Frytki mrożone,Lody,Pizza mrożona,Warzywa mrożone,Pierogi,' +
+  'Czekolada,Ciastka,Chipsy,Batony,Cukierki,Paluszki,Herbatniki,Wafle,Żelki,Krakersy,' +
+  'Woda,Woda gazowana,Sok,Sok pomarańczowy,Piwo,Wino,Cola,Napój,Lemoniada,Tonik,' +
+  'Papier toaletowy,Ręczniki papierowe,Płyn do naczyń,Proszek do prania,Kapsułki do prania,Płyn do płukania,Worki na śmieci,Gąbki,Mydło,Szampon,Pasta do zębów,Szczoteczka do zębów,Dezodorant,Chusteczki,Folia aluminiowa,Folia spożywcza,Tabletki do zmywarki,Płyn do WC,Domestos,Pieluchy,Odplamiacz,Żarówka,Baterie,Płyn do szyb,' +
+  'Karma dla psa,Karma dla kota,Żwirek,Karma dla ryb').split(',');
+
 let home = { name: '', cats: DEFAULT_CATS.map(c => c[0]), learned: {} }, homeLoaded = false;
 const cats = () => { const c = (Array.isArray(home.cats) && home.cats.length ? home.cats : DEFAULT_CATS.map(x => x[0])).filter(x => typeof x === 'string' && x.trim()); return c.includes('Inne') ? c : [...c, 'Inne']; };
 const catOf = it => cats().includes(it.cat) ? it.cat : 'Inne';
@@ -92,9 +104,10 @@ function render() {
   const active = items.filter(i => !i.archived && !i.done), cart = items.filter(i => !i.archived && i.done);
   let h = '';
   const other = presence.find(p => p.id !== me.uid && p.active && Date.now() - (p.at || 0) < ACTIVE_MS);
-  if (other) h += `<div class="banner"><b>${esc(first(other.name) || 'Druga osoba')}</b> jest teraz w sklepie — to, co odhaczy, zniknie Ci z listy.</div>`;
+  if (other) h += `<div class="banner"><b>${esc(first(other.name) || 'Druga osoba')}</b> jest teraz w sklepie${other.store ? ' (' + esc(other.store) + ')' : ''} — to, co odhaczy, zniknie Ci z listy.</div>`;
+  const st = curStore(); if (st && imShopping()) h += `<div class="storebar">Kolejność działów: <b>${esc(st.name)}</b></div>`;
   if (!active.length && ready) h += `<div class="empty"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="M14 30h92l-10 50a8 8 0 0 1-8 6H32a8 8 0 0 1-8-6z" fill="var(--or2)" stroke="var(--or)" stroke-width="3" stroke-linejoin="round"/><path d="M40 30l14-20M80 30L66 10" stroke="var(--or)" stroke-width="3" stroke-linecap="round"/><path d="M44 50v20M60 50v20M76 50v20" stroke="var(--or)" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg><b>Niczego nie brakuje</b>Wpisz na dole, czego zabrakło w domu.</div>`;
-  for (const c of cats()) {
+  for (const c of orderedCats()) {
     const g = active.filter(i => catOf(i) === c).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     if (!g.length) continue;
     h += `<section class="aisle"><h2><span>${esc(c)}</span><span>${g.length}</span></h2><div class="box">${g.map(row).join('')}</div></section>`;
@@ -108,9 +121,20 @@ function render() {
   $('sub').innerHTML = `<span class="live${ready ? '' : ' off'}"></span>${home.name ? esc(home.name) + ' · ' : ''}${ready ? (n ? `${n} do kupienia` : 'Lista pusta') : 'Łączenie…'}`;
   const mine = presence.find(p => p.id === me.uid); const on = !!(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
   $('shop').classList.toggle('on', on); $('shop').setAttribute('aria-pressed', on); $('shop').textContent = on ? 'W sklepie ✓' : 'Jestem w sklepie';
+  if (presenceReady && !on && ls.get('zakupy-store-' + LIST)) { finishSession(); ls.set('zakupy-store-' + LIST, ''); }
   renderChips(); checkHint();
 }
 function renderChips() {
+  const q = norm($('txt').value);
+  if (q.length >= 2) { // podpowiedzi przy wpisywaniu: najpierw Wasza historia, potem słownik
+    const act = new Set(items.filter(i => !i.archived).map(i => i.key));
+    const hit = n => { const k = norm(n); return k !== q && !act.has(k) && (k.startsWith(q) || k.split(' ').some(w => w.startsWith(q))); };
+    const seen = new Set(), out = [];
+    for (const i of [...items].sort((a, b) => (b.count || 0) - (a.count || 0))) if (hit(i.name) && !seen.has(i.key)) { seen.add(i.key); out.push(i.name); }
+    for (const p of PRODUCTS) if (out.length < 8 && hit(p) && !seen.has(norm(p))) { seen.add(norm(p)); out.push(p); }
+    $('chips').innerHTML = out.slice(0, 8).map(n => `<button class="chip sug" type="button" data-sug="${esc(n)}">${esc(n)}</button>`).join('');
+    return;
+  }
   const act = items.filter(i => !i.archived).map(i => i.key);
   const hist = items.filter(i => i.archived && !act.includes(i.key)).sort((a, b) => (b.count || 0) - (a.count || 0) || (b.at || 0) - (a.at || 0)).slice(0, 14);
   $('chips').innerHTML = hist.map(i => `<button class="chip" type="button" data-id="${esc(i.id)}">+ ${esc(i.name)}</button>`).join('');
@@ -158,9 +182,10 @@ document.addEventListener('pointerdown', e => {
 }, { capture: true, passive: true });
 
 // --- formularz
-$('form').addEventListener('submit', e => {
-  e.preventDefault(); if (!fs) return toast('Jeszcze łączę…');
-  const name = $('txt').value.trim().replace(/\s+/g, ' '); const qty = $('qty').value.trim(); if (!name) return;
+$('form').addEventListener('submit', e => { e.preventDefault(); addItem($('txt').value, $('qty').value); });
+function addItem(rawName, rawQty) {
+  if (!fs) return toast('Jeszcze łączę…');
+  const name = String(rawName).trim().replace(/\s+/g, ' '); const qty = String(rawQty || '').trim(); if (!name) return;
   const k = norm(name); const d = findDup(name);
   if (d && lastBlocked !== k) { lastBlocked = k; sfx('warn'); flash(d.id); checkHint(); return; }
   const old = items.find(i => i.archived && i.key === k);
@@ -168,24 +193,27 @@ $('form').addEventListener('submit', e => {
   $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint(); sfx('add');
   if (old) save(updateDoc(itemRef(old.id), { ...base, cat: cats().includes(old.cat) ? old.cat : guessCat(name) }));
   else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
-});
-$('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); });
+  renderChips();
+}
+$('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); renderChips(); });
 $('chips').addEventListener('click', e => {
-  const b = e.target.closest('.chip'); if (!b) return; const it = items.find(i => i.id === b.dataset.id); if (!it) return;
+  const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.sug != null) { addItem(b.dataset.sug, $('qty').value); return; }
+  const it = items.find(i => i.id === b.dataset.id); if (!it) return;
   save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
 });
 $('main').addEventListener('click', e => {
-  if (e.target.closest('#clear')) { const c = items.filter(i => !i.archived && i.done); c.forEach(it => save(updateDoc(itemRef(it.id), { archived: true }))); toast(`Wyczyszczono ${c.length} poz.`); return; }
+  if (e.target.closest('#clear')) { finishSession(); const c = items.filter(i => !i.archived && i.done); c.forEach(it => save(updateDoc(itemRef(it.id), { archived: true }))); toast(`Wyczyszczono ${c.length} poz.`); return; }
   const r = e.target.closest('.it'); if (!r) return; const it = items.find(i => i.id === r.dataset.id); if (!it) return;
   if (e.target.closest('.ck')) {
     if (!it.done) {
       const prev = { done: false, doneBy: null, doneByName: null, doneAt: null, count: it.count || 0 };
-      save(updateDoc(itemRef(it.id), { done: true, doneBy: me.uid, doneByName: me.name, doneAt: Date.now(), count: (it.count || 0) + 1 }));
+      save(updateDoc(itemRef(it.id), { done: true, doneBy: me.uid, doneByName: me.name, doneAt: Date.now(), count: (it.count || 0) + 1 })); noteCheck(catOf(it));
       sfx('done'); toast(`W koszyku: ${it.name}`, () => { sfx('undo'); save(updateDoc(itemRef(it.id), prev)); });
     } else { sfx('undo'); save(updateDoc(itemRef(it.id), { done: false, doneBy: null, doneByName: null, doneAt: null, count: Math.max(0, (it.count || 1) - 1) })); }
     return;
   }
-  if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').innerHTML = cats().map(c => `<option>${esc(c)}</option>`).join(''); $('ec').value = catOf(it); $('sheet').classList.add('show'); }
+  if (e.target.closest('.nm')) { editing = it.id; $('en').value = it.name; $('eq').value = it.qty || ''; $('ec').innerHTML = cats().map(c => `<option>${esc(c)}</option>`).join(''); $('ec').value = catOf(it); $('promo').href = 'https://blix.pl/szukaj/?szukaj=' + encodeURIComponent(it.name); $('sheet').classList.add('show'); }
 });
 $('tbtn').addEventListener('click', () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('show'); });
 const closeSheet = () => { $('sheet').classList.remove('show'); editing = null; };
@@ -199,11 +227,66 @@ $('esave').addEventListener('click', () => {
   if (cat !== catOf(it)) save(updateDoc(homeRef(), new FieldPath('learned', key), cat)); // zapamiętaj dział dla tego produktu
 });
 $('edel').addEventListener('click', () => { const id = editing, it = items.find(i => i.id === id); closeSheet(); if (!it) return; save(updateDoc(itemRef(id), { archived: true })); toast(`Usunięto: ${it.name}`, () => save(updateDoc(itemRef(id), { archived: false }))); });
-$('shop').addEventListener('click', () => {
-  if (!fs || !me.uid) return; const mine = presence.find(p => p.id === me.uid);
-  const on = !(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS);
-  save(setDoc(doc(fs, 'lists', LIST, 'presence', me.uid), { active: on, at: Date.now(), name: me.name }));
+// --- sklepy: każdy sklep ma własną kolejność działów, uczoną z kolejności odhaczania
+const stores = () => (home.stores && typeof home.stores === 'object') ? home.stores : {};
+const curStore = () => { const sid = ls.get('zakupy-store-' + LIST); return sid && stores()[sid] ? { id: sid, ...stores()[sid] } : null; };
+function imShopping() { const mine = presence.find(p => p.id === me.uid); return !!(mine && mine.active && Date.now() - (mine.at || 0) < ACTIVE_MS); }
+function orderedCats() {
+  const cs = cats(), st = imShopping() ? curStore() : null; if (!st || !st.rank) return cs;
+  const def = c => cs.indexOf(c) / Math.max(1, cs.length - 1);
+  return [...cs].sort((x, y) => (st.rank[x] ?? def(x)) - (st.rank[y] ?? def(y)));
+}
+const sessKey = () => 'zakupy-sess-' + LIST;
+function noteCheck(cat) { const st = curStore(); if (!st || !imShopping()) return; let s; try { s = JSON.parse(ls.get(sessKey()) || 'null'); } catch (e) {} if (!s || s.sid !== st.id) s = { sid: st.id, seq: [] }; if (!s.seq.includes(cat)) s.seq.push(cat); ls.set(sessKey(), JSON.stringify(s)); }
+function finishSession() {
+  let s; try { s = JSON.parse(ls.get(sessKey()) || 'null'); } catch (e) {} ls.set(sessKey(), '');
+  if (!s || !s.seq || s.seq.length < 2 || !stores()[s.sid] || !fs) return;
+  const rank = { ...(stores()[s.sid].rank || {}) };
+  s.seq.forEach((c, i) => { const pos = i / (s.seq.length - 1); rank[c] = rank[c] == null ? pos : rank[c] * 0.5 + pos * 0.5; });
+  save(updateDoc(homeRef(), new FieldPath('stores', s.sid, 'rank'), rank));
+}
+function setShopping(on, st) {
+  if (!fs || !me.uid) return;
+  if (on) { ls.set('zakupy-store-' + LIST, st ? st.id : ''); ls.set(sessKey(), ''); } else { finishSession(); ls.set('zakupy-store-' + LIST, ''); }
+  save(setDoc(doc(fs, 'lists', LIST, 'presence', me.uid), { active: on, at: Date.now(), name: me.name, store: on && st ? st.name : '' }));
+}
+$('shop').addEventListener('click', () => { if (imShopping()) setShopping(false); else openStores(); });
+function openStores() {
+  const list = Object.entries(stores()).sort((a, b) => (b[1].used || 0) - (a[1].used || 0));
+  $('storelist').innerHTML = list.map(([id, s]) => `<div class="storerow"><button type="button" class="homerow" data-go="${esc(id)}"><b>${esc(s.name)}</b><small>${s.rank ? 'zna kolejność' : 'uczy się'}</small></button><button type="button" class="ord" data-ord="${esc(id)}" aria-label="Kolejność działów w ${esc(s.name)}">⇅</button></div>`).join('') || '<p class="tip">Dodaj sklep, w którym robicie zakupy — apka zapamięta, w jakiej kolejności chodzicie po działach.</p>';
+  $('stores').classList.add('show');
+}
+$('storelist').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'), o = e.target.closest('[data-ord]');
+  if (g) { const id = g.dataset.go; save(updateDoc(homeRef(), new FieldPath('stores', id, 'used'), Date.now())); setShopping(true, { id, ...stores()[id] }); $('stores').classList.remove('show'); return; }
+  if (o) openOrder(o.dataset.ord);
 });
+$('addstore').addEventListener('click', () => {
+  const n = $('newstore').value.trim(); if (!n || !fs) return;
+  const id = 's' + Date.now().toString(36); $('newstore').value = '';
+  save(setDoc(homeRef(), { stores: { [id]: { name: n.slice(0, 40), used: Date.now() } } }, { merge: true }));
+  setShopping(true, { id, name: n }); $('stores').classList.remove('show');
+});
+$('nostore').addEventListener('click', () => { setShopping(true, null); $('stores').classList.remove('show'); });
+$('stclose').addEventListener('click', () => $('stores').classList.remove('show'));
+let ordId = null, ordList = [];
+function openOrder(id) {
+  ordId = id; const s = stores()[id], cs = cats(); const def = c => cs.indexOf(c) / Math.max(1, cs.length - 1);
+  ordList = [...cs].sort((x, y) => ((s.rank || {})[x] ?? def(x)) - ((s.rank || {})[y] ?? def(y)));
+  $('oh').textContent = s.name; drawOrder(); $('order').classList.add('show');
+}
+function drawOrder() { $('ordlist').innerHTML = ordList.map((c, i) => `<div class="cat" data-i="${i}"><span class="cname">${i + 1}. ${esc(c)}</span><button type="button" data-a="up" ${i ? '' : 'disabled'} aria-label="W górę">↑</button><button type="button" data-a="down" ${i < ordList.length - 1 ? '' : 'disabled'} aria-label="W dół">↓</button></div>`).join(''); }
+$('ordlist').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = +b.closest('.cat').dataset.i; if (b.dataset.a === 'up' && i) [ordList[i - 1], ordList[i]] = [ordList[i], ordList[i - 1]]; if (b.dataset.a === 'down' && i < ordList.length - 1) [ordList[i + 1], ordList[i]] = [ordList[i], ordList[i + 1]]; drawOrder(); });
+$('osave').addEventListener('click', () => { const rank = {}; ordList.forEach((c, i) => rank[c] = i / Math.max(1, ordList.length - 1)); save(updateDoc(homeRef(), new FieldPath('stores', ordId, 'rank'), rank)); $('order').classList.remove('show'); openStores(); });
+let confirmDelStore = false;
+$('odel').addEventListener('click', () => {
+  if (!confirmDelStore) { confirmDelStore = true; $('odel').textContent = 'Na pewno? Dotknij ponownie'; return; }
+  confirmDelStore = false; $('odel').textContent = 'Usuń sklep';
+  const st = { ...stores() }; delete st[ordId]; save(updateDoc(homeRef(), { stores: st }));
+  if (ls.get('zakupy-store-' + LIST) === ordId) ls.set('zakupy-store-' + LIST, '');
+  $('order').classList.remove('show'); $('stores').classList.remove('show');
+});
+$('ocancel').addEventListener('click', () => { $('order').classList.remove('show'); confirmDelStore = false; $('odel').textContent = 'Usuń sklep'; });
 
 // --- ustawienia
 const homeRef = () => doc(fs, 'lists', LIST);
@@ -233,6 +316,13 @@ function openSetup() {
 $('colors').addEventListener('click', e => { const b = e.target.closest('.dot'); if (!b) return; me.color = b.dataset.c; applyColor(me.color); $('colors').querySelectorAll('.dot').forEach(x => x.classList.toggle('sel', x === b)); });
 async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { $('link').value = t; $('link').select(); toast('Zaznaczony — skopiuj ręcznie'); } }
 $('copy').addEventListener('click', () => copyText(shareUrl(), 'Zaproszenie skopiowane — wyślij je domownikowi'));
+$('fbopen').addEventListener('click', () => { $('setup').classList.remove('show'); $('fbtxt').value = ''; $('feedback').classList.add('show'); });
+$('fbcancel').addEventListener('click', () => $('feedback').classList.remove('show'));
+$('fbsend').addEventListener('click', () => {
+  const t = $('fbtxt').value.trim(); if (!t || !fs) return $('fbtxt').focus();
+  save(setDoc(doc(collection(fs, 'feedback')), { text: t.slice(0, 2000), from: me.name, home: home.name || '', ver: String(window.APP_VERSION || ''), at: Date.now(), status: 'nowe' }));
+  $('feedback').classList.remove('show'); toast('Dzięki! Zgłoszenie wysłane'); sfx('send');
+});
 $('recommend').addEventListener('click', () => copyText(appUrl(), 'Link do apki skopiowany'));
 $('newhome').addEventListener('click', () => {
   location.replace(appUrl() + '#nowy'); setTimeout(() => location.reload(), 50);
@@ -397,7 +487,7 @@ try {
     }, () => {});
     onSnapshot(collection(fs, 'lists', LIST, 'presence'), s => {
       presence = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      presenceLoaded = true; render();
+      presenceLoaded = true; presenceReady = true; render();
     }, () => {});
     onSnapshot(query(collection(fs, 'lists', LIST, 'messages'), orderBy('at', 'desc'), limit(100)), s => {
       msgs = s.docs.map(d => ({ id: d.id, ...d.data() })).reverse(); msgsLoaded = true; renderChat();
