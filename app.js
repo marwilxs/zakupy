@@ -339,7 +339,7 @@ async function openNews(onlyNew) {
   const fmt = d => { try { return new Date(d).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' }); } catch (e) { return d; } };
   $('newsbody').innerHTML = (list.length ? list : changelog).map(c => `<p class="ver">Wersja ${esc(c.v)}<small>${esc(fmt(c.date))}</small></p><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('') || '<p>Brak informacji.</p>';
   $('nh').textContent = onlyNew ? 'Co nowego w apce' : 'Historia zmian';
-  $('setup').classList.remove('show'); $('news').classList.add('show');
+  $('setup').classList.remove('show'); $('news').classList.add('show'); if (onlyNew) ls.set('zakupy-seenver', VER);
 }
 $('helpopen').addEventListener('click', openHelp);
 $('whelp').addEventListener('click', openHelp);
