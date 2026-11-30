@@ -1,39 +1,78 @@
 [
-  { "v": "16", "date": "2026-11-28", "items": [
-    "Instrukcja w apce: ⋯ → Instrukcja.",
-    "Po każdej aktualizacji apka pokazuje „Co nowego”. Pełną historię zmian znajdziesz w ⋯ → Co nowego."
-  ]},
-  { "v": "15", "date": "2026-11-28", "items": [
-    "Podpowiedzi przy wpisywaniu: z Waszej historii zakupów i słownika popularnych produktów. Jedno dotknięcie dodaje produkt.",
-    "Sklepy: „Jestem w sklepie” pyta, w którym sklepie jesteś. Apka uczy się kolejności działów z tego, jak odhaczasz produkty, i przy kolejnej wizycie układa listę w tej kolejności.",
-    "Ręczne ustawianie kolejności działów dla sklepu (⇅).",
-    "„Szukaj promocji w gazetkach (Blix)” przy produkcie.",
-    "Zgłaszanie pomysłów i błędów: ⋯ → Zgłoś pomysł lub błąd."
-  ]},
-  { "v": "13", "date": "2026-11-27", "items": [
-    "Kilka domów na jednym telefonie, np. Twój i dom córki. Przełączasz się ikoną domku u góry.",
-    "Tytuł i status mieszczą się w jednej linii na wąskich ekranach."
-  ]},
-  { "v": "11", "date": "2026-11-27", "items": [
-    "Domy: każdy dom ma własną listę, czat i działy. Zapraszasz domowników kodem QR albo linkiem.",
-    "Własne działy (np. „Apteka”) i ich kolejność. Apka zapamiętuje, do którego działu przeniosłeś produkt.",
-    "Dokładniejsze wykrywanie duplikatów: „Witamina C” i „Witamina D” to już dwa różne produkty.",
-    "„Poleć apkę znajomym” — link do pustej apki, w której znajomi założą własny dom."
-  ]},
-  { "v": "8", "date": "2026-11-27", "items": [
-    "Nowa nazwa „Nasze Zakupy” i różowa ikona.",
-    "Cała apka w kolorze wybranym przez użytkownika.",
-    "Dźwięki przy klikaniu, z przełącznikiem w Ustawieniach.",
-    "Szybsza synchronizacja po powrocie do apki."
-  ]},
-  { "v": "6", "date": "2026-11-27", "items": [
-    "Diagnostyka połączenia: dotknij paska statusu pod tytułem.",
-    "Apka zawsze ładuje najnowszą wersję."
-  ]},
-  { "v": "4", "date": "2026-11-27", "items": [
-    "Czat i wiadomości głosowe (przytrzymaj mikrofon)."
-  ]},
-  { "v": "1", "date": "2026-11-27", "items": [
-    "Pierwsza wersja: wspólna lista zakupów, działy, odhaczanie, „Jestem w sklepie”."
-  ]}
+ {
+  "v": "17",
+  "date": "2026-11-30",
+  "items": [
+   "Autor apki widzi teraz ogólne statystyki: ile jest domów, imiona domowników i kiedy ostatnio otwierali apkę. Waszych list zakupów ani czatu nie widzi."
+  ]
+ },
+ {
+  "v": "16",
+  "date": "2026-11-28",
+  "items": [
+   "Instrukcja w apce: ⋯ → Instrukcja.",
+   "Po każdej aktualizacji apka pokazuje „Co nowego”. Pełną historię zmian znajdziesz w ⋯ → Co nowego."
+  ]
+ },
+ {
+  "v": "15",
+  "date": "2026-11-28",
+  "items": [
+   "Podpowiedzi przy wpisywaniu: z Waszej historii zakupów i słownika popularnych produktów. Jedno dotknięcie dodaje produkt.",
+   "Sklepy: „Jestem w sklepie” pyta, w którym sklepie jesteś. Apka uczy się kolejności działów z tego, jak odhaczasz produkty, i przy kolejnej wizycie układa listę w tej kolejności.",
+   "Ręczne ustawianie kolejności działów dla sklepu (⇅).",
+   "„Szukaj promocji w gazetkach (Blix)” przy produkcie.",
+   "Zgłaszanie pomysłów i błędów: ⋯ → Zgłoś pomysł lub błąd."
+  ]
+ },
+ {
+  "v": "13",
+  "date": "2026-11-27",
+  "items": [
+   "Kilka domów na jednym telefonie, np. Twój i dom córki. Przełączasz się ikoną domku u góry.",
+   "Tytuł i status mieszczą się w jednej linii na wąskich ekranach."
+  ]
+ },
+ {
+  "v": "11",
+  "date": "2026-11-27",
+  "items": [
+   "Domy: każdy dom ma własną listę, czat i działy. Zapraszasz domowników kodem QR albo linkiem.",
+   "Własne działy (np. „Apteka”) i ich kolejność. Apka zapamiętuje, do którego działu przeniosłeś produkt.",
+   "Dokładniejsze wykrywanie duplikatów: „Witamina C” i „Witamina D” to już dwa różne produkty.",
+   "„Poleć apkę znajomym” — link do pustej apki, w której znajomi założą własny dom."
+  ]
+ },
+ {
+  "v": "8",
+  "date": "2026-11-27",
+  "items": [
+   "Nowa nazwa „Nasze Zakupy” i różowa ikona.",
+   "Cała apka w kolorze wybranym przez użytkownika.",
+   "Dźwięki przy klikaniu, z przełącznikiem w Ustawieniach.",
+   "Szybsza synchronizacja po powrocie do apki."
+  ]
+ },
+ {
+  "v": "6",
+  "date": "2026-11-27",
+  "items": [
+   "Diagnostyka połączenia: dotknij paska statusu pod tytułem.",
+   "Apka zawsze ładuje najnowszą wersję."
+  ]
+ },
+ {
+  "v": "4",
+  "date": "2026-11-27",
+  "items": [
+   "Czat i wiadomości głosowe (przytrzymaj mikrofon)."
+  ]
+ },
+ {
+  "v": "1",
+  "date": "2026-11-27",
+  "items": [
+   "Pierwsza wersja: wspólna lista zakupów, działy, odhaczanie, „Jestem w sklepie”."
+  ]
+ }
 ]

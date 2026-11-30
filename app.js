@@ -87,6 +87,14 @@ let fs = null, items = [], presence = [], ready = false, lastBlocked = '', editi
 const seenAtLoad = +(ls.get('zakupy-seen-' + LIST) || 0) || Date.now();
 const markSeen = () => ls.set('zakupy-seen-' + LIST, String(Date.now()));
 let lastKick = 0;
+// domownicy: imię i data ostatniego otwarcia (do statystyk autora apki) — zapis najwyżej co 30 min
+let lastSeenWrite = 0;
+function touchMember(force) {
+  if (!fs || !me.uid || mode || !me.name) return;
+  if (!force && Date.now() - lastSeenWrite < 30 * 60e3) return; lastSeenWrite = Date.now();
+  setDoc(doc(fs, 'lists', LIST, 'members', me.uid), { name: me.name, color: me.color, lastSeen: Date.now(), app: navigator.standalone ? 'ekran' : 'przeglądarka', ver: String(window.APP_VERSION || '') }, { merge: true }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) touchMember(); });
 async function kick() { if (!fs || Date.now() - lastKick < 3000) return; lastKick = Date.now(); try { await disableNetwork(fs); await enableNetwork(fs); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) markSeen(); else kick(); });
 window.addEventListener('online', kick);
@@ -362,7 +370,7 @@ $('myhomes').addEventListener('click', e => { const b = e.target.closest('.homer
 $('snd').addEventListener('change', () => { soundOn = $('snd').checked; ls.set('zakupy-sound', soundOn ? '1' : '0'); sfx('click'); });
 $('ssave').addEventListener('click', () => {
   const n = $('myname').value.trim(); if (!n) { $('myname').focus(); return; }
-  me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color);
+  me.name = n; ls.set('zakupy-name', n); ls.set('zakupy-color', me.color); touchMember(true);
   if (fs) {
     const hn = $('homename').value.trim(); const upd = {};
     if (hn && hn !== home.name) upd.name = hn;
@@ -423,7 +431,7 @@ $('wgo').addEventListener('click', () => {
   if (!known(LIST)) { homes.push({ id: LIST, name: mode === 'create' ? hn : (home.name || '') }); saveHomes(); renderHomeBtn(); }
   history.replaceState(null, '', appUrl() + '#l=' + LIST);
   if (mode === 'create') { pendingHome = hn; if (fs && me.uid) ensureHome(); }
-  mode = null; $('welcome').classList.remove('show'); render();
+  mode = null; $('welcome').classList.remove('show'); render(); touchMember(true);
 });
 let pendingHome = '';
 function ensureHome() { if (!pendingHome) return; save(setDoc(homeRef(), { name: pendingHome, cats: DEFAULT_CATS.map(c => c[0]), learned: {}, created: Date.now() }, { merge: true })); pendingHome = ''; }
@@ -501,7 +509,7 @@ try {
   onAuthStateChanged(auth, u => {
     if (!u) return;
     diag.auth = 'OK (' + u.uid.slice(0, 6) + '…)';
-    if (me.uid) return; me.uid = u.uid;
+    if (me.uid) return; me.uid = u.uid; touchMember(true);
     onSnapshot(collection(fs, 'lists', LIST, 'items'), { includeMetadataChanges: true }, s => {
       diag.snap = s.metadata.fromCache ? 'z pamięci telefonu' : 'z serwera'; if (!s.metadata.fromCache) diag.lastServer = Date.now();
       items = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.name);

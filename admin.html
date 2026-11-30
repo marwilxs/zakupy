@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nasze Zakupy — statystyki</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rzeczowy panel właściciela apki
+   IDEA: tablica wyników — kilka dużych liczb, pod nimi lista domów
+   PICTURE: wiersz kafelków z liczbami + tabela domów + zgłoszenia
+   COLOUR and TYPE: róż apki jako akcent, Outfit + Figtree
+   LAYOUT: jedna kolumna do 960px */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f2,#16130f);--card:light-dark(#fff,#221e19);--ink:light-dark(#1f1a14,#f3ede4);--mute:light-dark(#7a7064,#a69b8c);--line:light-dark(#ece5d9,#332d26);--or:#e64980}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+header{background:var(--or);color:#fff;padding:16px max(5vw,16px)}
+header h1{margin:0;font:700 26px/1.1 Outfit,sans-serif}
+header p{margin:4px 0 0;opacity:.9;font-size:14px}
+main{max-width:960px;margin:0 auto;padding:16px max(4vw,12px) 48px}
+.btn{border:0;background:var(--or);color:#fff;font:600 16px Figtree,sans-serif;border-radius:12px;padding:12px 18px;min-height:44px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--or);border:1.5px solid var(--or)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.kpi b{display:block;font:700 clamp(28px,6vw,40px)/1 Outfit,sans-serif;color:var(--or)}
+.kpi span{font-size:14px;color:var(--mute)}
+h2{font:700 20px/1.2 Outfit,sans-serif;margin:28px 0 10px}
+.home{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:8px 0}
+.home h3{margin:0;font:600 17px Figtree,sans-serif;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.home h3 small{color:var(--mute);font-weight:400;font-size:13px}
+.mem{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:13px;border-radius:10px;padding:3px 9px;color:#fff;white-space:nowrap}
+.chip.old{opacity:.45}
+.fb{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0}
+.fb p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.fb small{color:var(--mute)}
+.fb.done{opacity:.5}
+.fb button{float:right;margin-left:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:6px 10px;font:600 13px Figtree,sans-serif;cursor:pointer}
+.note{color:var(--mute);font-size:14px}
+.err{background:#c92a2a;color:#fff;border-radius:12px;padding:12px}
+label.f{font-size:14px;color:var(--mute);display:inline-flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<header><h1>Nasze Zakupy — statystyki</h1><p id="who">Panel tylko dla autora apki</p></header>
+<main>
+  <div id="login">
+    <p>Zaloguj się kontem Google autora apki. Inne konta nie zobaczą żadnych danych — blokują to reguły bazy.</p>
+    <button class="btn" id="go" type="button">Zaloguj przez Google</button>
+  </div>
+  <div id="panel" hidden>
+    <div class="kpis" id="kpis"></div>
+    <p class="note">Osoba = urządzenie (przeglądarka), które otworzyło apkę od wersji 17. Aktywność zapisuje się najwyżej co 30 minut. Domy testowe (bez domowników) są pominięte w liczbach.</p>
+    <h2>Domy</h2>
+    <label class="f"><input type="checkbox" id="showEmpty"> pokaż domy bez domowników</label>
+    <div id="homes"></div>
+    <h2>Zgłoszenia</h2>
+    <div id="fbs"></div>
+    <p><button class="btn ghost" id="out" type="button">Wyloguj</button></p>
+  </div>
+  <div id="msg"></div>
+</main>
+<script type="module">
+import { firebaseConfig } from './config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, browserLocalPersistence, setPersistence } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
+import { getFirestore, collection, collectionGroup, getDocs, doc, updateDoc, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const day = 864e5, now = Date.now();
+  const fmt = ms => ms ? new Date(ms).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  const ago = ms => { if (!ms) return 'nigdy'; const d = Math.floor((now - ms) / day); return d < 1 ? 'dziś' : d === 1 ? 'wczoraj' : d + ' dni temu'; };
+  const app = initializeApp(firebaseConfig, 'admin');
+  const auth = getAuth(app), db = getFirestore(app);
+  await setPersistence(auth, browserLocalPersistence);
+  let homes = [], members = [];
+
+  $('go').addEventListener('click', async () => { try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { $('msg').innerHTML = `<p class="err">Logowanie nie powiodło się: ${esc(e.code || e.message)}</p>`; } });
+  $('out').addEventListener('click', () => signOut(auth));
+  $('showEmpty').addEventListener('change', drawHomes);
+
+  onAuthStateChanged(auth, async u => {
+    $('msg').innerHTML = '';
+    if (!u || u.isAnonymous) { $('login').hidden = false; $('panel').hidden = true; $('who').textContent = 'Panel tylko dla autora apki'; return; }
+    $('who').textContent = 'Zalogowano: ' + u.email;
+    try {
+      const [hs, ms] = await Promise.all([getDocs(collection(db, 'lists')), getDocs(collectionGroup(db, 'members'))]);
+      homes = hs.docs.map(d => ({ id: d.id, ...d.data() }));
+      members = ms.docs.map(d => ({ uid: d.id, home: d.ref.parent.parent.id, ...d.data() }));
+      $('login').hidden = true; $('panel').hidden = false;
+      drawKpis(); drawHomes(); loadFeedback();
+    } catch (e) {
+      $('login').hidden = false; $('panel').hidden = true;
+      $('msg').innerHTML = `<p class="err">${e.code === 'permission-denied' ? 'To konto nie ma dostępu do statystyk.' : 'Błąd: ' + esc(e.code || e.message)}</p>`;
+    }
+  });
+
+  function drawKpis() {
+    const real = new Set(members.map(m => m.home));
+    const uids = new Set(members.map(m => m.uid));
+    const act7 = new Set(members.filter(m => now - (m.lastSeen || 0) < 7 * day).map(m => m.uid));
+    const act1 = new Set(members.filter(m => now - (m.lastSeen || 0) < day).map(m => m.uid));
+    const k = [[real.size, 'domów z domownikami'], [uids.size, 'osób (urządzeń)'], [act7.size, 'aktywnych w 7 dni'], [act1.size, 'aktywnych dziś'], [homes.length, 'wszystkich domów w bazie']];
+    $('kpis').innerHTML = k.map(([n, l]) => `<div class="kpi"><b>${n}</b><span>${l}</span></div>`).join('');
+  }
+  function drawHomes() {
+    const by = {}; members.forEach(m => (by[m.home] = by[m.home] || []).push(m));
+    const list = homes.filter(h => $('showEmpty').checked || by[h.id])
+      .map(h => ({ ...h, mem: (by[h.id] || []).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)) }))
+      .sort((a, b) => ((b.mem[0] || {}).lastSeen || 0) - ((a.mem[0] || {}).lastSeen || 0));
+    $('homes').innerHTML = list.map(h => `<div class="home"><h3><span>${esc(h.name || 'Dom bez nazwy')}</span><small>założony ${esc(fmt(h.created))} · ${h.mem.length} os. · ostatnio ${esc(ago((h.mem[0] || {}).lastSeen))}</small></h3>
+      <div class="mem">${h.mem.map(m => `<span class="chip${now - (m.lastSeen || 0) > 7 * day ? ' old' : ''}" style="background:${/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#888'}" title="${esc(m.app || '')} · wersja ${esc(m.ver || '?')}">${esc(m.name || '?')} · ${esc(ago(m.lastSeen))}</span>`).join('') || '<span class="note">brak danych o domownikach (jeszcze nie otworzyli wersji 17)</span>'}</div></div>`).join('') || '<p class="note">Brak domów.</p>';
+  }
+  async function loadFeedback() {
+    try {
+      const s = await getDocs(query(collection(db, 'feedback'), orderBy('at', 'desc'), limit(100)));
+      const fb = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      $('fbs').innerHTML = fb.map(f => `<div class="fb${f.status === 'zrobione' ? ' done' : ''}"><button type="button" data-id="${esc(f.id)}" data-s="${f.status === 'zrobione' ? 'nowe' : 'zrobione'}">${f.status === 'zrobione' ? 'Przywróć' : 'Zrobione'}</button><p>${esc(f.text)}</p><small>${esc(f.from || '?')} · dom „${esc(f.home || '?')}” · ${esc(fmt(f.at))} · wersja ${esc(f.ver || '?')}</small></div>`).join('') || '<p class="note">Brak zgłoszeń.</p>';
+    } catch (e) { $('fbs').innerHTML = `<p class="note">Nie udało się wczytać zgłoszeń (${esc(e.code || e.message)}).</p>`; }
+  }
+  $('fbs').addEventListener('click', async e => { const b = e.target.closest('button[data-id]'); if (!b) return; try { await updateDoc(doc(db, 'feedback', b.dataset.id), { status: b.dataset.s }); loadFeedback(); } catch (err) { b.textContent = 'Błąd'; } });
+}
+</script>
+</body>
+</html>
