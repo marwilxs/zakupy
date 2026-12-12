@@ -159,10 +159,13 @@ $('popbtn').addEventListener('click', () => { renderPopular(); $('popular').clas
 $('popclose').addEventListener('click', () => $('popular').classList.remove('show'));
 $('poplist').addEventListener('click', e => {
   const b = e.target.closest('.poprow'); if (!b) return; const it = items.find(i => i.id === b.dataset.id); if (!it) return;
-  if (!it.archived) { toast(it.done ? `„${it.name}” jest już w koszyku` : `„${it.name}” już jest na liście`); return; }
-  save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
-  sfx('add'); toast(`Dodano: ${it.name}`);
-  it.archived = false; renderPopular();
+  // wpisz produkt do pola „Czego brakuje?” z ostatnio używaną ilością i jednostką
+  $('popular').classList.remove('show');
+  $('txt').value = it.name;
+  const m = String(it.lastQty || it.qty || '').match(/^\s*(\d{1,2})\s*(szt|kg|op|l|kpl)\b/i);
+  if (m && +m[1] >= 1 && +m[1] <= 24) { $('qn').value = String(+m[1]); $('qu').value = m[2].toLowerCase(); } else { $('qn').value = ''; $('qu').value = 'szt'; }
+  lastBlocked = ''; $('txt').dispatchEvent(new Event('input'));
+  $('chips').innerHTML = ''; $('popbtn').classList.remove('hide');
 });
 const findDup = text => { const k = norm(text); return k ? items.find(i => !i.archived && similar(i.key, k)) || null : null; };
 function checkHint() {
@@ -215,7 +218,7 @@ function addItem(rawName, rawQty) {
   const k = norm(name); const d = findDup(name);
   if (d && lastBlocked !== k) { lastBlocked = k; sfx('warn'); flash(d.id); checkHint(); return; }
   const old = items.find(i => i.archived && i.key === k);
-  const base = { name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
+  const base = { ...(qty ? { lastQty: qty } : {}), name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
   $('txt').value = ''; $('qn').value = ''; $('qu').value = 'szt'; lastBlocked = ''; checkHint(); sfx('add');
   if (old) save(updateDoc(itemRef(old.id), { ...base, cat: cats().includes(old.cat) ? old.cat : guessCat(name) }));
   else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
