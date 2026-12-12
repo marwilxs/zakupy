@@ -1,5 +1,13 @@
 [
  {
+  "v": "18",
+  "date": "2026-12-12",
+  "items": [
+   "Nowe pole dodawania w trzech wierszach: nazwa produktu, ilość i jednostka do wybrania z listy (1–24; szt, kg, op, l, kpl), na dole przycisk „Dodaj”.",
+   "Przycisk „★ Najczęściej kupowane” nad polem dodawania. Pokazuje wszystkie Wasze produkty od najczęściej do najrzadziej kupowanych. Jedno dotknięcie dodaje produkt do listy."
+  ]
+ },
+ {
   "v": "17",
   "date": "2026-11-30",
   "items": [

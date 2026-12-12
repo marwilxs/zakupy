@@ -142,10 +142,28 @@ function renderChips() {
     $('chips').innerHTML = out.slice(0, 8).map(n => `<button class="chip sug" type="button" data-sug="${esc(n)}">${esc(n)}</button>`).join('');
     return;
   }
-  const act = items.filter(i => !i.archived).map(i => i.key);
-  const hist = items.filter(i => i.archived && !act.includes(i.key)).sort((a, b) => (b.count || 0) - (a.count || 0) || (b.at || 0) - (a.at || 0)).slice(0, 14);
-  $('chips').innerHTML = hist.map(i => `<button class="chip" type="button" data-id="${esc(i.id)}">+ ${esc(i.name)}</button>`).join('');
+  $('chips').innerHTML = '';
 }
+// „Najczęściej kupowane”: wszystkie znane produkty domu, od najczęściej kupowanych
+function popularList() {
+  const by = new Map();
+  for (const i of items) { const p = by.get(i.key); if (!p || (i.count || 0) > (p.count || 0)) by.set(i.key, i); }
+  return [...by.values()].sort((a, b) => (b.count || 0) - (a.count || 0) || (b.at || 0) - (a.at || 0) || a.name.localeCompare(b.name, 'pl'));
+}
+function renderPopular() {
+  const list = popularList();
+  $('poplist').innerHTML = list.map(i => { const on = !i.archived; return `<button type="button" class="poprow${on ? ' on' : ''}" data-id="${esc(i.id)}"><b>${esc(i.name)}</b><small>${on ? (i.done ? 'w koszyku' : 'na liście') : (i.count ? 'kupione ' + i.count + '×' : 'jeszcze nie kupione')}</small></button>`; }).join('')
+    || '<p class="tip">Na razie pusto. Produkty pojawią się tu, gdy zaczniecie dodawać i kupować.</p>';
+}
+$('popbtn').addEventListener('click', () => { renderPopular(); $('popular').classList.add('show'); });
+$('popclose').addEventListener('click', () => $('popular').classList.remove('show'));
+$('poplist').addEventListener('click', e => {
+  const b = e.target.closest('.poprow'); if (!b) return; const it = items.find(i => i.id === b.dataset.id); if (!it) return;
+  if (!it.archived) { toast(it.done ? `„${it.name}” jest już w koszyku` : `„${it.name}” już jest na liście`); return; }
+  save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
+  sfx('add'); toast(`Dodano: ${it.name}`);
+  it.archived = false; renderPopular();
+});
 const findDup = text => { const k = norm(text); return k ? items.find(i => !i.archived && similar(i.key, k)) || null : null; };
 function checkHint() {
   const t = $('txt').value.trim(); const d = t && findDup(t);
@@ -189,7 +207,8 @@ document.addEventListener('pointerdown', e => {
 }, { capture: true, passive: true });
 
 // --- formularz
-$('form').addEventListener('submit', e => { e.preventDefault(); addItem($('txt').value, $('qty').value); });
+const qtyText = () => $('qn').value ? $('qn').value + ' ' + $('qu').value : '';
+$('form').addEventListener('submit', e => { e.preventDefault(); addItem($('txt').value, qtyText()); });
 function addItem(rawName, rawQty) {
   if (!fs) return toast('Jeszcze łączę…');
   const name = String(rawName).trim().replace(/\s+/g, ' '); const qty = String(rawQty || '').trim(); if (!name) return;
@@ -197,15 +216,15 @@ function addItem(rawName, rawQty) {
   if (d && lastBlocked !== k) { lastBlocked = k; sfx('warn'); flash(d.id); checkHint(); return; }
   const old = items.find(i => i.archived && i.key === k);
   const base = { name: name.charAt(0).toUpperCase() + name.slice(1), key: k, qty, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), done: false, doneBy: null, doneByName: null, doneAt: null, archived: false };
-  $('txt').value = ''; $('qty').value = ''; lastBlocked = ''; checkHint(); sfx('add');
+  $('txt').value = ''; $('qn').value = ''; $('qu').value = 'szt'; lastBlocked = ''; checkHint(); sfx('add');
   if (old) save(updateDoc(itemRef(old.id), { ...base, cat: cats().includes(old.cat) ? old.cat : guessCat(name) }));
   else save(setDoc(doc(collection(fs, 'lists', LIST, 'items')), { ...base, cat: guessCat(name), count: 0 }));
-  renderChips();
+  renderChips(); $('popbtn').classList.remove('hide');
 }
-$('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); renderChips(); });
+$('txt').addEventListener('input', () => { if (lastBlocked && lastBlocked !== norm($('txt').value)) lastBlocked = ''; checkHint(); renderChips(); $('popbtn').classList.toggle('hide', norm($('txt').value).length >= 2); });
 $('chips').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
-  if (b.dataset.sug != null) { addItem(b.dataset.sug, $('qty').value); return; }
+  if (b.dataset.sug != null) { addItem(b.dataset.sug, qtyText()); return; }
   const it = items.find(i => i.id === b.dataset.id); if (!it) return;
   save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
 });

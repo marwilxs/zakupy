@@ -23,7 +23,7 @@
 --or:var(--hd,#e64980);--or2:light-dark(color-mix(in srgb,var(--or) 12%,#fff),color-mix(in srgb,var(--or) 28%,#16130f));--leaf:light-dark(#2f7d32,#5fbf63);--leaf2:light-dark(#e8f4e8,#1d2e1d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(300px + env(safe-area-inset-bottom))}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--or);outline-offset:2px}
@@ -69,13 +69,16 @@ main{max-width:640px;margin:0 auto;padding:8px max(12px,env(safe-area-inset-left
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:18px;padding:6px 12px;min-height:36px;font-size:14px;white-space:nowrap}
 .chips:empty{display:none}
-form{display:flex;gap:8px}
-#txt{flex:1;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;font-size:16px;min-height:48px}
-#qty{width:84px;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 10px;font-size:16px;min-height:48px}
-#go{border:0;background:var(--or);color:#fff;border-radius:14px;padding:0 16px;font-weight:600;min-height:48px;white-space:nowrap}
+.addform{display:grid;gap:8px}
+#txt{width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;font-size:16px;min-height:48px}
+.qrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qrow select{width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:0 12px;font-size:16px;min-height:48px;color:var(--ink);-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 18px) 21px,calc(100% - 13px) 21px;background-size:5px 5px;background-repeat:no-repeat}
+.popbtn{width:100%;margin:0 0 8px;border:1.5px solid var(--or);background:var(--or2);color:var(--or);border-radius:14px;min-height:44px;font-weight:600}
+.popbtn.hide{display:none}
+#go{width:100%;border:0;background:var(--or);color:#fff;border-radius:14px;padding:0 16px;font-weight:600;font-size:17px;min-height:50px;white-space:nowrap}
 #hint{font-size:14px;color:var(--or);margin:6px 2px 0;min-height:0}
 #hint:empty{display:none}
-.toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;transition:all .2s;z-index:13;max-width:92vw;font-size:15px}
+.toast{position:fixed;left:50%;bottom:calc(290px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;transition:all .2s;z-index:13;max-width:92vw;font-size:15px}
 .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .toast button{border:0;background:none;color:var(--or);font-weight:700;min-height:36px;padding:0 8px}
 .sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center}
@@ -152,6 +155,10 @@ form{display:flex;gap:8px}
 .doc ul{margin:0 0 8px;padding-left:20px}.doc li{margin:6px 0}
 .doc .ver{margin:12px 0 4px;font-weight:600}.doc .ver small{color:var(--mute);font-weight:400;margin-left:6px}
 .linkbtn{border:0;background:none;color:var(--or);font-weight:600;text-align:left;padding:4px 0;min-height:36px;text-decoration:underline}
+.poplist{display:grid;gap:6px}
+.poprow{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:10px 14px;min-height:52px}
+.poprow b{font-weight:600;font-size:16px}.poprow small{color:var(--mute);font-size:13px;white-space:nowrap}
+.poprow.on{opacity:.55}.poprow.on small{color:var(--or)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -163,10 +170,14 @@ form{display:flex;gap:8px}
 <main id="main"></main>
 <div class="add">
   <div class="addin">
-    <div class="chips" id="chips" aria-label="Często kupowane"></div>
-    <form id="form" autocomplete="off">
+        <button class="popbtn" id="popbtn" type="button">★ Najczęściej kupowane</button>
+    <div class="chips" id="chips" aria-label="Podpowiedzi"></div>
+    <form id="form" class="addform" autocomplete="off">
       <input id="txt" placeholder="Czego brakuje?" enterkeyhint="done" aria-label="Produkt">
-      <input id="qty" placeholder="ile?" aria-label="Ilość">
+      <div class="qrow">
+        <select id="qn" aria-label="Ilość"><option value="">Ile? (opcjonalnie)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option><option>18</option><option>19</option><option>20</option><option>21</option><option>22</option><option>23</option><option>24</option></select>
+        <select id="qu" aria-label="Jednostka"><option>szt</option><option>kg</option><option>op</option><option>l</option><option>kpl</option></select>
+      </div>
       <button id="go" type="submit">Dodaj</button>
     </form>
     <div id="hint" role="status"></div>
@@ -281,6 +292,14 @@ form{display:flex;gap:8px}
     <h3 id="nh">Co nowego</h3>
     <div id="newsbody" class="doc"></div>
     <div class="prow sticky"><button id="newshelp" type="button">Instrukcja</button><button class="pri" id="newsclose" type="button">OK</button></div>
+  </div>
+</div>
+<div class="sheet" id="popular">
+  <div class="pane scrollp" role="dialog" aria-labelledby="poph">
+    <h3 id="poph">Najczęściej kupowane</h3>
+    <p class="tip">Od najczęściej do najrzadziej kupowanych w Twoim domu. Dotknij, żeby dodać do listy.</p>
+    <div id="poplist" class="poplist"></div>
+    <div class="prow sticky"><button class="pri" id="popclose" type="button">Zamknij</button></div>
   </div>
 </div>
 <div class="sheet" id="welcome">
