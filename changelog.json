@@ -1,5 +1,12 @@
 [
  {
+  "v": "20",
+  "date": "2026-12-12",
+  "items": [
+   "Przycisk pod koszykiem nazywa się teraz „✓ Kupione” (wcześniej „Wyczyść koszyk po zakupach”) i jest lepiej widoczny."
+  ]
+ },
+ {
   "v": "19",
   "date": "2026-12-12",
   "items": [

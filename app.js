@@ -122,7 +122,7 @@ function render() {
   }
   if (cart.length) {
     cart.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-    h += `<details class="cart"${active.length ? '' : ' open'}><summary>✓ W koszyku (${cart.length})</summary><div class="box">${cart.map(row).join('')}</div><button class="ghost" id="clear" type="button">Wyczyść koszyk po zakupach</button></details>`;
+    h += `<details class="cart"${active.length ? '' : ' open'}><summary>✓ W koszyku (${cart.length})</summary><div class="box">${cart.map(row).join('')}</div><button class="buybtn" id="clear" type="button">✓ Kupione</button></details>`;
   }
   $('main').innerHTML = h;
   const n = active.length;
@@ -232,7 +232,7 @@ $('chips').addEventListener('click', e => {
   save(updateDoc(itemRef(it.id), { archived: false, done: false, doneBy: null, doneByName: null, doneAt: null, by: me.uid, byName: me.name, byColor: me.color, at: Date.now(), qty: '' }));
 });
 $('main').addEventListener('click', e => {
-  if (e.target.closest('#clear')) { finishSession(); const c = items.filter(i => !i.archived && i.done); c.forEach(it => save(updateDoc(itemRef(it.id), { archived: true }))); toast(`Wyczyszczono ${c.length} poz.`); return; }
+  if (e.target.closest('#clear')) { finishSession(); const c = items.filter(i => !i.archived && i.done); c.forEach(it => save(updateDoc(itemRef(it.id), { archived: true }))); toast(`Kupione: ${c.length} poz. — zostają w „Najczęściej kupowanych”`); return; }
   const r = e.target.closest('.it'); if (!r) return; const it = items.find(i => i.id === r.dataset.id); if (!it) return;
   if (e.target.closest('.ck')) {
     if (!it.done) {
